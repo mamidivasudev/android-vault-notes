@@ -2500,7 +2500,19 @@ class GroceryNotifier extends Notifier<List<GroceryItem>> {
     await _saveItems();
   }
 
-  /// "Shop again": every bought item goes back to the to-buy list.
+  /// Marks all given To Buy item IDs as bought at once.
+  Future<void> markItemsBought(Set<String> ids) async {
+    await _initFuture;
+    final now = DateTime.now();
+    state = [
+      for (final i in state)
+        !i.isPurchased && ids.contains(i.id)
+            ? i.copyWith(isPurchased: true, purchasedAt: now)
+            : i,
+    ];
+    await _saveItems();
+  }
+
   /// "Shop again": bought items back to To buy (only [listName] when given).
   Future<void> uncheckAll({String? listName}) async {
     await _initFuture;
@@ -2939,3 +2951,26 @@ class SelectedGroceryNotifier extends Notifier<Set<String>> {
   void clear() => state = {};
 }
 final selectedGroceryProvider = NotifierProvider<SelectedGroceryNotifier, Set<String>>(SelectedGroceryNotifier.new);
+
+class AskPriceOnBoughtNotifier extends Notifier<bool> {
+  static const _key = 'ask_price_on_bought';
+
+  @override
+  bool build() {
+    _load();
+    return false;
+  }
+
+  Future<void> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    state = prefs.getBool(_key) ?? false;
+  }
+
+  Future<void> setEnabled(bool value) async {
+    state = value;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_key, value);
+  }
+}
+
+final askPriceOnBoughtProvider = NotifierProvider<AskPriceOnBoughtNotifier, bool>(AskPriceOnBoughtNotifier.new);

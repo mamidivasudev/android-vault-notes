@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -73,46 +74,178 @@ String groceryListText(List<GroceryItem> items, DateTime when) {
 
 class _GroceryViewState extends ConsumerState<GroceryView> {
   final _input = TextEditingController();
-  final _focus = FocusNode();
   final Map<String, GlobalKey> _listChipKeys = {};
   bool _boughtTab = false; // false = To buy, true = Bought
+  bool _boughtSectionExpanded = true;
   final _pages = PageController(keepPage: false);
   final Set<String> _flying = {}; // cards sliding over to the other tab
   final Set<String> _ticking = {}; // tick shown filled for a moment before the price popup
+  final Set<String> _quickAddOpenCategories = {};
   bool _askingPrice = false;
 
-  @override
-  void initState() {
-    super.initState();
-    // The Add item button hides while the search box is in use.
-    _focus.addListener(() {
-      if (mounted) setState(() {});
-    });
-    _input.addListener(() {
-      if (!mounted) return;
-      // Typing replaces the tabs with suggestions; come back on To buy.
-      setState(() {
-        if (_input.text.trim().isNotEmpty) _boughtTab = false;
-      });
-    });
+  Future<void> _stepItemQuantity(GroceryItem item, double delta) async {
+    final nextQty = stepQuantity(item.quantity.trim(), delta);
+    await ref.read(groceryProvider.notifier).updateItem(item.copyWith(quantity: nextQty));
+    HapticFeedback.selectionClick();
   }
 
   @override
   void dispose() {
     _pages.dispose();
     _input.dispose();
-    _focus.dispose();
     super.dispose();
   }
 
-  /// Puts the cursor in the search box and always shows the keyboard, even
-  /// when the box is still selected after the keyboard was closed.
-  void _openSearch() {
-    if (_focus.hasFocus) {
-      SystemChannels.textInput.invokeMethod('TextInput.show');
-    } else {
-      _focus.requestFocus();
-    }
+  void _openQuickAddSheet() {
+    _input.clear();
+    String? selectedCategory;
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF131D16) : Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (sheetContext) => Consumer(
+        builder: (sheetContext, sheetRef, _) {
+          final isDark = Theme.of(sheetContext).brightness == Brightness.dark;
+          final lists = sheetRef.watch(groceryListsProvider);
+          var viewing = sheetRef.watch(selectedGroceryListProvider);
+          if (viewing != kAllGroceryLists && !lists.contains(viewing)) viewing = kAllGroceryLists;
+          final everything = sheetRef.watch(groceryProvider);
+          final items = viewing == kAllGroceryLists ? everything : everything.where((i) => i.listName == viewing).toList();
+          final catalog = sheetRef.watch(groceryCatalogItemsProvider);
+          final categories = kGroceryCategoryOrder.where((c) => catalog.any((i) => i.category == c)).toList();
+          final hasText = _input.text.trim().isNotEmpty;
+
+          final media = MediaQuery.of(sheetContext);
+          final available = (media.size.height - media.viewInsets.bottom - media.viewPadding.top - 16).clamp(240.0, media.size.height);
+          final sheetHeight = (media.size.height * 0.86).clamp(240.0, available);
+
+          return Padding(
+            padding: EdgeInsets.only(
+              bottom: media.viewInsets.bottom + media.viewPadding.bottom + 8,
+            ),
+            child: SizedBox(
+              height: sheetHeight,
+              child: Column(
+                children: [
+                  const SizedBox(height: 10),
+                  Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: isDark ? Colors.white24 : Colors.grey.shade300,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 8, 8),
+                    child: Row(
+                      children: [
+                        const Expanded(child: Text('Add to list', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+                        IconButton(
+                          tooltip: 'Close',
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.close, size: 20),
+                          onPressed: () => Navigator.pop(sheetContext),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _input,
+                            autofocus: true,
+                            textCapitalization: TextCapitalization.sentences,
+                            textInputAction: TextInputAction.done,
+                            onChanged: (_) => (sheetContext as Element).markNeedsBuild(),
+                            onSubmitted: (_) => _addTyped(),
+                            decoration: InputDecoration(
+                              hintText: 'Search or add',
+                              prefixIcon: const Icon(Icons.search, size: 20),
+                              suffixIcon: !hasText
+                                  ? null
+                                  : IconButton(
+                                      icon: const Icon(Icons.close, size: 18),
+                                      onPressed: () {
+                                        _input.clear();
+                                        (sheetContext as Element).markNeedsBuild();
+                                      },
+                                    ),
+                              filled: true,
+                              fillColor: isDark ? const Color(0xFF152019) : const Color(0xFFF3F5F2),
+                              isDense: true,
+                              contentPadding: const EdgeInsets.symmetric(vertical: 11),
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
+                            ),
+                          ),
+                        ),
+                        if (hasText) ...[
+                          const SizedBox(width: 8),
+                          FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: _green,
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                            ),
+                            icon: const Icon(Icons.add, size: 18),
+                            label: const Text('Add', style: TextStyle(fontWeight: FontWeight.w700)),
+                            onPressed: _addTyped,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  if (categories.isNotEmpty)
+                    SizedBox(
+                      height: 42,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: ChoiceChip(
+                              label: const Text('All'),
+                              selected: selectedCategory == null,
+                              onSelected: (_) {
+                                selectedCategory = null;
+                                (sheetContext as Element).markNeedsBuild();
+                              },
+                            ),
+                          ),
+                          for (final c in categories)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: ChoiceChip(
+                                label: Text(c),
+                                selected: selectedCategory == c,
+                                onSelected: (v) {
+                                  selectedCategory = v ? c : null;
+                                  (sheetContext as Element).markNeedsBuild();
+                                },
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  Expanded(
+                    child: _buildSuggestions(
+                      items,
+                      selectedCategory: selectedCategory,
+                      onToggleCategory: () => (sheetContext as Element).markNeedsBuild(),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 
   // ── Adding ────────────────────────────────────────────────────────────────
@@ -185,7 +318,6 @@ class _GroceryViewState extends ConsumerState<GroceryView> {
       showGroceryAddedToast(context, quantity.isEmpty ? name : '$name · $quantity');
     }
     _input.clear();
-    _focus.requestFocus(); // keep the keyboard up for the next item
     final message = switch (result) {
       GroceryAddResult.added => null, // the item appearing is feedback enough
       GroceryAddResult.alreadyOnList => '$name is already on your list',
@@ -290,6 +422,25 @@ class _GroceryViewState extends ConsumerState<GroceryView> {
       case 'catalog':
         _openBrowse();
         break;
+      case 'markAllBought':
+        final toBuyIds = items.where((i) => !i.isPurchased).map((i) => i.id).toSet();
+        if (toBuyIds.isEmpty) return;
+        _confirm(
+          'Mark all bought?',
+          'Mark all ${toBuyIds.length} item${toBuyIds.length == 1 ? '' : 's'} as bought?',
+          () async => ref.read(groceryProvider.notifier).markItemsBought(toBuyIds),
+        );
+        break;
+      case 'toggleAskPrice':
+        final next = !ref.read(askPriceOnBoughtProvider);
+        ref.read(askPriceOnBoughtProvider.notifier).setEnabled(next);
+        showGroceryToast(
+          context,
+          next ? 'Ask price when marking bought: ON' : 'Instant 1-tap check-off: ON',
+          icon: Icons.currency_rupee_rounded,
+          color: _green,
+        );
+        break;
     }
   }
 
@@ -306,7 +457,6 @@ class _GroceryViewState extends ConsumerState<GroceryView> {
     final toBuy = items.where((i) => !i.isPurchased).toList();
     final bought = items.where((i) => i.isPurchased).toList()
       ..sort((a, b) => (b.purchasedAt ?? b.createdAt).compareTo(a.purchasedAt ?? a.createdAt));
-    final typing = _input.text.trim().isNotEmpty;
     final selecting = ref.watch(selectedGroceryProvider).isNotEmpty || ref.watch(isSelectionModeProvider);
     final showAdd = !selecting; // always there, except while ticking items
 
@@ -328,14 +478,13 @@ class _GroceryViewState extends ConsumerState<GroceryView> {
               onFavoriteToggle: () {},
               itemCount: toBuy.length,
             ),
-            _buildInput(items, bought),
             _buildHeader(items, toBuy, bought),
             Expanded(
-              child: typing ? _buildSuggestions(items) : _buildList(items, toBuy, bought),
+              child: _buildList(items, toBuy, bought),
             ),
           ],
         ),
-        // "+" button like the other tabs: opens the search box, same as tapping it.
+        // "+" button opens the quick-add search sheet.
         if (showAdd)
           Positioned(
             right: 16,
@@ -354,7 +503,7 @@ class _GroceryViewState extends ConsumerState<GroceryView> {
                   backgroundColor: const Color(0xFF1D63D2),
                   foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                  onPressed: _openSearch,
+                  onPressed: _openQuickAddSheet,
                   child: const Icon(Icons.add, size: 30),
                 ),
               ],
@@ -384,14 +533,38 @@ class _GroceryViewState extends ConsumerState<GroceryView> {
 
   /// ⋮ menu, shown after the Browse products button.
   List<Widget> _listActions(List<GroceryItem> items, List<GroceryItem> bought) {
+    final askPrice = ref.watch(askPriceOnBoughtProvider);
     return [
       PopupMenuButton<String>(
         tooltip: 'More',
         onSelected: (v) => _onMenu(v, items),
         itemBuilder: (_) => [
+          PopupMenuItem(
+            value: 'toggleAskPrice',
+            child: ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: IgnorePointer(
+                child: SizedBox(
+                  width: 40,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Switch(
+                      value: askPrice,
+                      activeTrackColor: _green,
+                      onChanged: (_) {},
+                    ),
+                  ),
+                ),
+              ),
+              title: const Text('Ask price when marking bought'),
+            ),
+          ),
+          const PopupMenuDivider(),
           const PopupMenuItem(value: 'catalog', child: ListTile(leading: Icon(Icons.storefront_rounded), title: Text('Browse products'), contentPadding: EdgeInsets.zero)),
           const PopupMenuItem(value: 'share', child: ListTile(leading: Icon(Icons.share_outlined), title: Text('Share list'), contentPadding: EdgeInsets.zero)),
           const PopupMenuItem(value: 'saveTxt', child: ListTile(leading: Icon(Icons.save_alt), title: Text('Save list'), contentPadding: EdgeInsets.zero)),
+          if (items.any((i) => !i.isPurchased))
+            const PopupMenuItem(value: 'markAllBought', child: ListTile(leading: Icon(Icons.done_all_rounded, color: _green), title: Text('Mark all bought'), contentPadding: EdgeInsets.zero)),
           if (bought.isNotEmpty)
             const PopupMenuItem(value: 'clearBought', child: ListTile(leading: Icon(Icons.playlist_remove), title: Text('Clear bought'), contentPadding: EdgeInsets.zero)),
           if (items.isNotEmpty)
@@ -401,74 +574,69 @@ class _GroceryViewState extends ConsumerState<GroceryView> {
     ];
   }
 
-  Widget _buildInput(List<GroceryItem> items, List<GroceryItem> bought) {
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 4, 0, 6),
-      child: Row(
-        children: [
-          Expanded(
-            child: SizedBox(
-              height: 42,
-              child: TextField(
-                controller: _input,
-                focusNode: _focus,
-                textCapitalization: TextCapitalization.sentences,
-                textInputAction: TextInputAction.done,
-                onSubmitted: (_) => _addTyped(),
-                style: const TextStyle(fontSize: 14),
-                decoration: InputDecoration(
-                  hintText: 'Search or add',
-                  prefixIcon: const Icon(Icons.search, size: 20),
-                  suffixIcon: _input.text.isEmpty
-                      ? null
-                      : Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              icon: const Icon(Icons.check_circle, color: _green, size: 22),
-                              tooltip: 'Add',
-                              visualDensity: VisualDensity.compact,
-                              onPressed: _addTyped,
-                            ),
-                            IconButton(icon: const Icon(Icons.close, size: 20), tooltip: 'Clear', visualDensity: VisualDensity.compact, onPressed: _input.clear),
-                          ],
-                        ),
-                  filled: true,
-                  fillColor: scheme.onSurface.withValues(alpha: 0.05),
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          SizedBox(
-            height: 42,
-            child: FilledButton.tonalIcon(
-              style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-              ),
-              icon: const Icon(Icons.storefront_rounded, size: 20),
-              label: const Text('Browse products', style: TextStyle(fontSize: 12)),
-              onPressed: () => _openBrowse(),
-            ),
-          ),
-          ..._listActions(items, bought),
-        ],
-      ),
-    );
-  }
-
   // ── Suggestions while typing ──────────────────────────────────────────────
 
-  Widget _buildSuggestions(List<GroceryItem> items) {
+  Widget _buildSuggestions(List<GroceryItem> items, {String? selectedCategory, VoidCallback? onToggleCategory}) {
     final catalog = ref.watch(groceryCatalogItemsProvider);
     final parsed = parseGroceryInput(_input.text);
-    final matches = searchCatalog(catalog, parsed.name);
     final onList = {for (final i in items) i.name.toLowerCase(): i};
+
+    if (parsed.name.isEmpty) {
+      if (catalog.isEmpty) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      if (selectedCategory != null) {
+        final catItems = catalog
+            .where((i) => (i.category.isEmpty ? 'Other' : i.category) == selectedCategory)
+            .toList()
+          ..sort((a, b) => a.name.compareTo(b.name));
+        return ListView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: const EdgeInsets.only(bottom: 24),
+          children: [
+            _SectionHeader(title: selectedCategory, count: catItems.length),
+            for (final m in catItems)
+              _SuggestionTile(
+                item: m,
+                existing: onList[m.name.toLowerCase()],
+                onTap: () => _addCatalog(m),
+                onRemove: (id) => ref.read(groceryProvider.notifier).deleteMultiple({id}),
+              ),
+          ],
+        );
+      }
+      final byCategory = <String, List<CatalogItem>>{};
+      for (final item in catalog) {
+        final cat = item.category.isEmpty ? 'Other' : item.category;
+        byCategory.putIfAbsent(cat, () => []).add(item);
+      }
+      final cats = byCategory.keys.toList()
+        ..sort((a, b) => groceryCategoryRank(a).compareTo(groceryCategoryRank(b)));
+      return ListView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: const EdgeInsets.only(bottom: 24),
+        children: [
+          for (final cat in cats) ...[
+            _SectionHeader(
+              title: cat,
+              count: byCategory[cat]!.length,
+            ),
+            for (final m in byCategory[cat]!)
+              _SuggestionTile(
+                item: m,
+                existing: onList[m.name.toLowerCase()],
+                onTap: () => _addCatalog(m),
+                onRemove: (id) => ref.read(groceryProvider.notifier).deleteMultiple({id}),
+              ),
+          ],
+        ],
+      );
+    }
+
+    var matches = searchCatalog(catalog, parsed.name);
+    if (selectedCategory != null) {
+      matches = matches.where((i) => (i.category.isEmpty ? 'Other' : i.category) == selectedCategory).toList();
+    }
     final exact = matches.any((m) => m.name.toLowerCase() == parsed.name.toLowerCase());
     final typedLabel = [parsed.quantity, parsed.unit].where((p) => p.isNotEmpty).join(' ');
 
@@ -510,26 +678,40 @@ class _GroceryViewState extends ConsumerState<GroceryView> {
 
     if (items.isEmpty) {
       _boughtTab = false; // the tabs are rebuilt on To buy next time
-      return ListView(
-        padding: const EdgeInsets.only(bottom: 24),
+      return Column(
         children: [
-          const SizedBox(height: 40),
-          Icon(Icons.shopping_basket_outlined, size: 72, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.25)),
-          const SizedBox(height: 12),
-          const Center(child: Text('Nothing on your list', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
-          const SizedBox(height: 6),
-          Center(
-            child: Text(
-              'Type above to add items, or browse products.',
-              style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6)),
+          Align(
+            alignment: Alignment.centerRight,
+            child: Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: Row(mainAxisSize: MainAxisSize.min, children: _listActions(items, bought)),
             ),
           ),
-          const SizedBox(height: 16),
-          Center(
-            child: OutlinedButton.icon(
-              icon: const Icon(Icons.storefront_rounded),
-              label: const Text('Browse products'),
-              onPressed: () => _openBrowse(),
+          Expanded(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 64),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.shopping_cart_outlined, size: 72, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.25)),
+                    const SizedBox(height: 12),
+                    const Text('Nothing on your list', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Tap + below to add items, or browse products.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6)),
+                    ),
+                    const SizedBox(height: 16),
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.storefront_rounded),
+                      label: const Text('Browse products'),
+                      onPressed: () => _openBrowse(),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         ],
@@ -550,17 +732,34 @@ class _GroceryViewState extends ConsumerState<GroceryView> {
               if (_flying.contains(item.id) || _askingPrice) return; // already on its way
               double? price;
               if (!item.isPurchased) {
-                _askingPrice = true;
-                // Show the tick filled for a moment, then ask.
-                HapticFeedback.selectionClick();
-                setState(() => _ticking.add(item.id));
-                await Future.delayed(const Duration(seconds: 1));
-                if (!mounted) return;
-                final answer = await askGroceryPrice(context, item.name);
-                _askingPrice = false;
-                if (mounted) setState(() => _ticking.remove(item.id));
-                if (!mounted || answer == null) return; // Cancel: stays in To buy, tick empty again
-                price = answer.price;
+                if (ref.read(askPriceOnBoughtProvider)) {
+                  _askingPrice = true;
+                  HapticFeedback.selectionClick();
+                  setState(() => _ticking.add(item.id));
+                  await Future.delayed(const Duration(milliseconds: 750));
+                  if (!mounted) return;
+                  final answer = await askGroceryPrice(context, item.name);
+                  _askingPrice = false;
+                  if (mounted) setState(() => _ticking.remove(item.id));
+                  if (!mounted || answer == null) return; // Cancel: stays in To buy, tick empty again
+                  price = answer.price;
+                  setState(() => _flying.add(item.id));
+                  await Future.delayed(_flyDuration);
+                  if (!mounted) return;
+                  setState(() => _flying.remove(item.id));
+                } else {
+                  HapticFeedback.selectionClick();
+                  setState(() => _ticking.add(item.id));
+                  await Future.delayed(const Duration(milliseconds: 750));
+                  if (!mounted) return;
+                  setState(() {
+                    _ticking.remove(item.id);
+                    _flying.add(item.id);
+                  });
+                  await Future.delayed(_flyDuration);
+                  if (!mounted) return;
+                  setState(() => _flying.remove(item.id));
+                }
               } else {
                 _askingPrice = true;
                 final ok = await confirmYesNo(
@@ -615,60 +814,65 @@ class _GroceryViewState extends ConsumerState<GroceryView> {
           },
           onEdit: () => showGroceryItemEditor(context, ref, item),
           onDelete: () => deleteGroceryWithUndo(context, ref, {item.id}),
+          onStepQuantity: (delta) => _stepItemQuantity(item, delta),
+          onAddPrice: () async {
+            final answer = await askGroceryPrice(context, item.name);
+            if (answer != null && answer.price != null) {
+              await ref.read(groceryProvider.notifier).updateItem(item.copyWith(price: answer.price));
+            }
+          },
         );
 
     final muted = Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6);
-    Widget page(List<GroceryItem> list, String emptyText, Color emptyColor, {List<GroceryItem> doneBelow = const []}) =>
-        list.isEmpty && doneBelow.isEmpty
-            ? Center(child: Text(emptyText, style: TextStyle(color: emptyColor, fontWeight: FontWeight.w600)))
-            : ListView(
-                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: const EdgeInsets.only(bottom: 88),
-                children: [
-                  if (list.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      child: Center(child: Text(emptyText, style: TextStyle(color: emptyColor, fontWeight: FontWeight.w600))),
-                    ),
-                  for (final item in list) row(item),
-                  if (doneBelow.isNotEmpty) ...[
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 10, 20, 4),
-                      child: Row(
-                        children: [
-                          const Expanded(child: Divider()),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            child: Text('bought', style: TextStyle(color: _green, fontSize: 12, fontWeight: FontWeight.w700)),
-                          ),
-                          const Expanded(child: Divider()),
-                        ],
-                      ),
-                    ),
-                    // Already bought: crossed out and faded so it is clear.
-                    for (final item in doneBelow) Opacity(opacity: 0.6, child: row(item)),
-                  ],
-                ],
-              );
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    const softGreen = Color(0xFFDCFCE7);
+    const softGreenBorder = Color(0xFFBBF7D0);
 
-    // A page with its Clear button, which turns on the tick boxes.
-    Widget withClear(List<GroceryItem> list, bool boughtPage, String emptyText, Color emptyColor) {
-      final showTotal = boughtPage && list.any((i) => i.price != null);
-      final total = list.fold<double>(0, (sum, i) => sum + (i.price ?? 0));
-      return Column(
-          children: [
-            // Only Bought has this row (Shop again / Clear); To buy has no Clear button.
-            if (boughtPage && list.isNotEmpty && !selecting)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
+    Widget toBuyPage() {
+      if (toBuy.isEmpty) {
+        return _EverythingBoughtCelebration(
+          message: 'Everything is bought ✓',
+          isDark: isDark,
+        );
+      }
+      return ListView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: const EdgeInsets.only(bottom: 88),
+        children: [
+          for (final item in toBuy) row(item),
+        ],
+      );
+    }
+
+    Widget boughtPage() {
+      final showTotal = bought.any((i) => i.price != null);
+      final total = bought.fold<double>(0, (sum, i) => sum + (i.price ?? 0));
+      final actionBarBg = isDark ? const Color(0xFF14291B) : softGreen;
+      final cardBg = isDark ? const Color(0xFF152019) : Colors.white;
+      final border = isDark ? const Color(0xFF233629) : const Color(0xFFE5EAE4);
+
+      return ListView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: const EdgeInsets.only(bottom: 88),
+        children: [
+          if (bought.isNotEmpty && !selecting)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 6, 14, 10),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: actionBarBg,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: isDark ? const Color(0xFF234B2E) : softGreenBorder),
+                ),
                 child: Row(
                   children: [
-                    if (boughtPage)
-                      TextButton(
-                        style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-                        onPressed: () => _confirm(
+                    Expanded(
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () => _confirm(
                           'Shop again?',
-                          'Move all ${list.length} bought item${list.length == 1 ? '' : 's'} back to To buy?${showTotal ? ' Their prices will be removed.' : ''}',
+                          'Move all ${bought.length} bought item${bought.length == 1 ? '' : 's'} back to To buy?${showTotal ? ' Their prices will be removed.' : ''}',
                           () async {
                             final viewing = ref.read(selectedGroceryListProvider);
                             await ref.read(groceryProvider.notifier).uncheckAll(
@@ -677,39 +881,121 @@ class _GroceryViewState extends ConsumerState<GroceryView> {
                             if (mounted) showGroceryToast(context, 'All items moved to To buy', icon: Icons.replay, color: _infoBlue);
                           },
                         ),
-                        child: const Text('Shop again'),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(Icons.replay_rounded, size: 17, color: _green),
+                                  SizedBox(width: 5),
+                                  Text('Shop again', style: TextStyle(fontWeight: FontWeight.w700, color: _green)),
+                                ],
+                              ),
+                              Text(
+                                'Move back to To buy',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
-                    const Spacer(),
-                    TextButton(
-                      style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-                      onPressed: () {
-                        ref.read(grocerySelectBoughtProvider.notifier).set(boughtPage);
-                        ref.read(isSelectionModeProvider.notifier).setState(true);
-                      },
-                      child: const Text('Clear'),
+                    ),
+                    Container(width: 1, height: 22, color: isDark ? const Color(0xFF234B2E) : softGreenBorder),
+                    Expanded(
+                      child: TextButton.icon(
+                        style: TextButton.styleFrom(foregroundColor: _green, visualDensity: VisualDensity.compact),
+                        icon: const Icon(Icons.delete_outline, size: 18),
+                        label: const Text('Clear bought', style: TextStyle(fontWeight: FontWeight.w700)),
+                        onPressed: () {
+                          ref.read(grocerySelectBoughtProvider.notifier).set(true);
+                          ref.read(isSelectionModeProvider.notifier).setState(true);
+                        },
+                      ),
                     ),
                   ],
                 ),
               ),
-            if (boughtPage && list.isNotEmpty) const Divider(height: 1, indent: 12, endIndent: 12),
-            if (showTotal)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text('Total ${groceryRupees(total)}', style: const TextStyle(color: _green, fontSize: 15, fontWeight: FontWeight.w800)),
+            ),
+          if (showTotal)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+              child: Row(
+                children: [
+                  const Text('Total spent', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                  const Spacer(),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: actionBarBg,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Text(groceryRupees(total), style: const TextStyle(color: _green, fontSize: 14, fontWeight: FontWeight.w800)),
+                  ),
+                ],
+              ),
+            ),
+          if (bought.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 48),
+              child: Center(child: Text('Nothing bought yet', style: TextStyle(color: muted, fontWeight: FontWeight.w600))),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: cardBg,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: border),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  children: [
+                    InkWell(
+                      onTap: () => setState(() => _boughtSectionExpanded = !_boughtSectionExpanded),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                        color: actionBarBg,
+                        child: Row(
+                          children: [
+                            const Icon(Icons.check_circle, color: _green, size: 20),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Bought Items (${bought.length})',
+                                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                              ),
+                            ),
+                            Icon(_boughtSectionExpanded ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down, size: 22),
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (_boughtSectionExpanded)
+                      for (var i = 0; i < bought.length; i++) ...[
+                        if (i > 0) Divider(height: 1, color: border),
+                        row(bought[i]),
+                      ],
+                  ],
                 ),
               ),
-            // To buy also lists what was already bought, crossed out, below.
-            Expanded(child: page(list, emptyText, emptyColor, doneBelow: boughtPage ? const [] : bought)),
-          ],
-        );
+            ),
+        ],
+      );
     }
 
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 2, 12, 4),
+          padding: const EdgeInsets.fromLTRB(12, 2, 4, 4),
           child: Row(
             children: [
               Expanded(
@@ -728,6 +1014,7 @@ class _GroceryViewState extends ConsumerState<GroceryView> {
                   },
                 ),
               ),
+              ..._listActions(items, bought),
             ],
           ),
         ),
@@ -738,14 +1025,125 @@ class _GroceryViewState extends ConsumerState<GroceryView> {
             physics: selecting ? const NeverScrollableScrollPhysics() : null,
             onPageChanged: (i) => setState(() => _boughtTab = i == 1),
             children: [
-              withClear(toBuy, false, 'Everything is bought ✓', _green),
-              withClear(bought, true, 'Nothing bought yet', muted),
+              toBuyPage(),
+              boughtPage(),
             ],
           ),
         ),
       ],
     );
   }
+}
+
+/// Celebratory firecracker / confetti burst shown when every item is bought.
+class _EverythingBoughtCelebration extends StatefulWidget {
+  final String message;
+  final bool isDark;
+  final bool compact;
+  const _EverythingBoughtCelebration({required this.message, required this.isDark, this.compact = false});
+
+  @override
+  State<_EverythingBoughtCelebration> createState() => _EverythingBoughtCelebrationState();
+}
+
+class _EverythingBoughtCelebrationState extends State<_EverythingBoughtCelebration> with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 1200))..forward();
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: widget.compact ? const EdgeInsets.symmetric(vertical: 8) : const EdgeInsets.only(bottom: 60),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            SizedBox(
+              width: 220,
+              height: widget.compact ? 170 : 220,
+              child: AnimatedBuilder(
+                animation: _ctrl,
+                builder: (_, _) => CustomPaint(painter: _FirecrackerPainter(_ctrl.value)),
+              ),
+            ),
+            ScaleTransition(
+              scale: CurvedAnimation(parent: _ctrl, curve: const Interval(0.0, 0.45, curve: Curves.elasticOut)),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 64,
+                    height: 64,
+                    decoration: BoxDecoration(
+                      color: widget.isDark ? const Color(0xFF14291B) : const Color(0xFFDCFCE7),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.celebration_rounded, size: 32, color: _green),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(widget.message, style: const TextStyle(color: _green, fontWeight: FontWeight.w800, fontSize: 16)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FirecrackerPainter extends CustomPainter {
+  final double t;
+  _FirecrackerPainter(this.t);
+
+  static const _colors = [
+    Color(0xFF16A34A),
+    Color(0xFFFACC15),
+    Color(0xFFEF4444),
+    Color(0xFF3B82F6),
+    Color(0xFFF97316),
+    Color(0xFFA855F7),
+  ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (t <= 0 || t >= 1) return;
+    final center = Offset(size.width / 2, size.height / 2 - 14);
+    final ease = Curves.easeOutCubic.transform(t);
+    final alpha = (1.0 - Curves.easeIn.transform(t)).clamp(0.0, 1.0);
+    const count = 22;
+
+    for (var i = 0; i < count; i++) {
+      final angle = (2 * math.pi / count) * i + (i.isEven ? 0.12 : -0.08);
+      final dist = (52 + (i % 3) * 26) * ease;
+      final gravity = 18 * t * t;
+      final pos = Offset(
+        center.dx + math.cos(angle) * dist,
+        center.dy + math.sin(angle) * dist + gravity,
+      );
+      final paint = Paint()..color = _colors[i % _colors.length].withValues(alpha: alpha);
+      if (i % 3 == 0) {
+        canvas.drawCircle(pos, 4.2 * (1 - 0.35 * t), paint);
+      } else {
+        canvas.save();
+        canvas.translate(pos.dx, pos.dy);
+        canvas.rotate(angle + t * 3);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(const Rect.fromLTWH(-4, -2, 8, 4), const Radius.circular(1.5)),
+          paint,
+        );
+        canvas.restore();
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_FirecrackerPainter old) => old.t != t;
 }
 
 /// Tab title with its count; the count flashes green and pops when it goes up.
@@ -853,6 +1251,8 @@ class _GroceryRow extends StatelessWidget {
   final VoidCallback onLongPress;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
+  final VoidCallback? onAddPrice;
+  final void Function(double delta)? onStepQuantity;
 
   const _GroceryRow({
     super.key,
@@ -865,155 +1265,312 @@ class _GroceryRow extends StatelessWidget {
     required this.onLongPress,
     required this.onEdit,
     required this.onDelete,
+    this.onAddPrice,
+    this.onStepQuantity,
   });
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final done = item.isPurchased != flying; // shows the new state as soon as it is tapped
-    final muted = scheme.onSurface.withValues(alpha: 0.45);
+    final muted = scheme.onSurface.withValues(alpha: 0.48);
+    final border = selected
+        ? _green
+        : (isDark ? const Color(0xFF233629) : const Color(0xFFE5EAE4));
+    const softGreen = Color(0xFFDCFCE7);
 
-    final border = done ? _green.withValues(alpha: 0.55) : scheme.outlineVariant.withValues(alpha: 0.6);
-    final radius = BorderRadius.circular(12);
-
-    final card = Material(
-      color: selected
-          ? scheme.primary.withValues(alpha: 0.12)
-          : done
-              ? _green.withValues(alpha: 0.08)
-              : scheme.surfaceContainerLow,
-      shape: RoundedRectangleBorder(borderRadius: radius, side: BorderSide(color: selected ? scheme.primary : border)),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: selecting ? onToggle : onEdit,
-        onLongPress: onLongPress,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
-          child: Row(
-            children: [
-              if (selecting) Checkbox(value: selected, onChanged: (_) => onToggle()),
-              // Item picture with a thin divider after it.
-              SizedBox(
-                width: 34,
-                child: Text(
-                  groceryEmoji(item.name, item.category),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 22, color: Colors.black.withValues(alpha: done ? 0.55 : 1)),
-                ),
+    final cardContent = InkWell(
+      onTap: selecting ? onToggle : onEdit,
+      onLongPress: onLongPress,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 5, 6, 5),
+        child: Row(
+          children: [
+            if (selecting) Checkbox(value: selected, activeColor: _green, onChanged: (_) => onToggle()),
+            GroceryItemThumb(
+              emoji: groceryEmoji(item.name, item.category),
+              category: item.category,
+              size: 36,
+              fontSize: 19,
+              faded: done,
+            ),
+            Container(
+              width: 1,
+              height: 24,
+              margin: const EdgeInsets.symmetric(horizontal: 7),
+              color: scheme.outlineVariant.withValues(alpha: 0.55),
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                      decoration: done ? TextDecoration.lineThrough : null,
+                      color: done ? muted : null,
+                    ),
+                  ),
+                  if (item.localName.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 1),
+                      child: Text(item.localName, style: TextStyle(fontSize: 11, color: muted), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ),
+                ],
               ),
-              Container(
-                width: 1,
-                height: 28,
-                margin: const EdgeInsets.symmetric(horizontal: 10),
-                color: scheme.outlineVariant.withValues(alpha: 0.7),
-              ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+            ),
+            if (!selecting) ...[
+              if (done) ...[
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Text(
-                      item.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        decoration: done ? TextDecoration.lineThrough : null,
-                        color: done ? muted : null,
-                      ),
-                    ),
-                    if (item.localName.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: Text(item.localName, style: TextStyle(fontSize: 11, color: muted), maxLines: 1, overflow: TextOverflow.ellipsis),
-                      ),
-                  ],
-                ),
-              ),
-              if (item.price != null) ...[
-                const SizedBox(width: 8),
-                Text(groceryRupees(item.price!), style: const TextStyle(color: _green, fontSize: 14, fontWeight: FontWeight.w800)),
-              ],
-              if (!selecting) ...[
-                const SizedBox(width: 8),
-                InkWell(
-                  borderRadius: BorderRadius.circular(16),
-                  onTap: onEdit,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: item.quantityLabel.isEmpty
-                          ? Colors.transparent
-                          : done
-                              ? scheme.onSurface.withValues(alpha: 0.08)
-                              : scheme.primary.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(16),
-                      border: item.quantityLabel.isEmpty ? Border.all(color: muted.withValues(alpha: 0.4)) : null,
-                    ),
-                    child: Text(
-                      item.quantityLabel.isEmpty ? '+ qty' : item.quantityLabel,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: item.quantityLabel.isEmpty ? muted : (done ? scheme.onSurface.withValues(alpha: 0.8) : scheme.primary),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 2),
-                // Tick on the right (the only control that marks bought):
-                // outlined grey while to buy, filled green once bought.
-                InkResponse(
-                  onTap: onToggle,
-                  radius: 24,
-                  child: Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 180),
-                      width: 24,
-                      height: 24,
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                       decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: done || ticking ? _green : Colors.transparent,
-                        border: Border.all(color: _green, width: 1.6), // green outline, also while to buy
+                        color: isDark ? const Color(0xFF17311F) : softGreen,
+                        borderRadius: BorderRadius.circular(12),
                       ),
-                      child: Icon(Icons.check, size: 15, color: done || ticking ? Colors.white : _green),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.check, size: 13, color: _green),
+                          SizedBox(width: 3),
+                          Text('Bought', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: _green)),
+                        ],
+                      ),
                     ),
-                  ),
-                ),
-                // Bought items: ⋮ with "Move to To buy" and "Delete".
-                if (item.isPurchased)
-                  PopupMenuButton<String>(
-                    tooltip: 'More',
-                    padding: EdgeInsets.zero,
-                    icon: Icon(Icons.more_vert, size: 20, color: muted),
-                    onSelected: (v) => v == 'back' ? onToggle() : onDelete(),
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(
-                        value: 'back',
-                        child: ListTile(leading: Icon(Icons.undo), title: Text('Move to To buy'), contentPadding: EdgeInsets.zero),
+                    if (item.price != null) ...[
+                      const SizedBox(height: 4),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: onAddPrice,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: scheme.onSurface.withValues(alpha: 0.06),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            groceryRupees(item.price!),
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                          ),
+                        ),
                       ),
-                      PopupMenuItem(
-                        value: 'delete',
-                        child: ListTile(leading: Icon(Icons.delete_outline, color: Colors.red), title: Text('Delete'), contentPadding: EdgeInsets.zero),
+                    ] else if (onAddPrice != null) ...[
+                      const SizedBox(height: 4),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: onAddPrice,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: scheme.onSurface.withValues(alpha: 0.06),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Text(
+                            '+ ₹',
+                            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: _green),
+                          ),
+                        ),
                       ),
                     ],
+                  ],
+                ),
+                PopupMenuButton<String>(
+                  tooltip: 'More',
+                  padding: EdgeInsets.zero,
+                  icon: Icon(Icons.more_vert, size: 20, color: muted),
+                  onSelected: (v) => v == 'back' ? onToggle() : onDelete(),
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(
+                      value: 'back',
+                      child: ListTile(leading: Icon(Icons.undo), title: Text('Move to To buy'), contentPadding: EdgeInsets.zero),
+                    ),
+                    PopupMenuItem(
+                      value: 'delete',
+                      child: ListTile(leading: Icon(Icons.delete_outline, color: Colors.red), title: Text('Delete'), contentPadding: EdgeInsets.zero),
+                    ),
+                  ],
+                ),
+              ] else ...[
+                const SizedBox(width: 4),
+                // Inline quantity stepper pill (- 1 +) or (+ qty)
+                if (item.quantityLabel.isEmpty)
+                  InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: onEdit,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: isDark ? const Color(0xFF17311F) : softGreen,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: const Text(
+                        '+ qty',
+                        style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: _green),
+                      ),
+                    ),
+                  )
+                else
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF17311F) : softGreen,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () => onStepQuantity?.call(-1),
+                          child: const Padding(
+                            padding: EdgeInsets.all(3),
+                            child: Icon(Icons.remove, size: 14, color: _green),
+                          ),
+                        ),
+                        InkWell(
+                          onTap: onEdit,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            child: Text(
+                              item.quantityLabel,
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                        ),
+                        InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () => onStepQuantity?.call(1),
+                          child: const Padding(
+                            padding: EdgeInsets.all(3),
+                            child: Icon(Icons.add, size: 14, color: _green),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
+                const SizedBox(width: 2),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onToggle,
+                  child: SizedBox(
+                    width: 34,
+                    height: 36,
+                    child: Center(
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        width: 22,
+                        height: 22,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(6),
+                          color: done || ticking ? _green : Colors.transparent,
+                          border: Border.all(
+                            color: done || ticking ? _green : _green.withValues(alpha: 0.45),
+                            width: 1.7,
+                          ),
+                        ),
+                        child: Icon(
+                          Icons.check,
+                          size: 14,
+                          color: done || ticking ? Colors.white : _green.withValues(alpha: 0.30),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ],
             ],
-          ),
+          ],
         ),
       ),
     );
 
+    // Inside Bought Items card, rows sit flush; on To Buy, each item is an elevated card.
+    final Widget rowWidget = item.isPurchased && !flying
+        ? Material(
+            color: selected ? _green.withValues(alpha: 0.1) : Colors.transparent,
+            child: cardContent,
+          )
+        : Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+            child: Container(
+              decoration: BoxDecoration(
+                color: selected
+                    ? _green.withValues(alpha: 0.10)
+                    : (isDark ? const Color(0xFF152019) : Colors.white),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: border, width: selected ? 1.5 : 1),
+                boxShadow: isDark
+                    ? null
+                    : [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.03),
+                          blurRadius: 6,
+                          offset: const Offset(0, 1),
+                        ),
+                      ],
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Material(color: Colors.transparent, child: cardContent),
+            ),
+          );
+
     // Bought is the tab on the right: to-buy cards leave rightwards, bought ones leftwards.
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
-      child: AnimatedSlide(
-        offset: flying ? Offset(item.isPurchased ? -1.1 : 1.1, 0) : Offset.zero,
-        duration: _flyDuration,
-        curve: Curves.easeInCubic,
-        child: card,
+    return AnimatedSlide(
+      offset: flying ? Offset(item.isPurchased ? -1.1 : 1.1, 0) : Offset.zero,
+      duration: _flyDuration,
+      curve: Curves.easeInCubic,
+      child: rowWidget,
+    );
+  }
+}
+
+/// Category-tinted rounded square holding an item's emoji.
+class GroceryItemThumb extends StatelessWidget {
+  final String emoji;
+  final String category;
+  final double size;
+  final double fontSize;
+  final bool faded;
+
+  const GroceryItemThumb({
+    super.key,
+    required this.emoji,
+    this.category = '',
+    this.size = 44,
+    this.fontSize = 24,
+    this.faded = false,
+  });
+
+  Color _tint(bool isDark) {
+    final c = category.toLowerCase();
+    if (c.contains('fruit')) return isDark ? const Color(0xFF2D2414) : const Color(0xFFFEF3C7);
+    if (c.contains('dairy')) return isDark ? const Color(0xFF142433) : const Color(0xFFE0F2FE);
+    if (c.contains('bakery')) return isDark ? const Color(0xFF2E2114) : const Color(0xFFFFEDD5);
+    if (c.contains('spice') || c.contains('sweet')) return isDark ? const Color(0xFF2E1A1A) : const Color(0xFFFEE2E2);
+    return isDark ? const Color(0xFF14291B) : const Color(0xFFECFDF5);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: _tint(isDark),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      alignment: Alignment.center,
+      child: Opacity(
+        opacity: faded ? 0.55 : 1.0,
+        child: Text(emoji, style: TextStyle(fontSize: fontSize)),
       ),
     );
   }
@@ -1059,8 +1616,13 @@ class _SuggestionTile extends StatelessWidget {
       dense: true,
       visualDensity: const VisualDensity(vertical: -3),
       contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-      minLeadingWidth: 30,
-      leading: Text(groceryEmoji(item.name, item.category), style: const TextStyle(fontSize: 22)),
+      minLeadingWidth: 36,
+      leading: GroceryItemThumb(
+        emoji: groceryEmoji(item.name, item.category),
+        category: item.category,
+        size: 36,
+        fontSize: 20,
+      ),
       title: Text(item.name, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
       subtitle: item.localName.isEmpty
           ? null
@@ -1220,7 +1782,6 @@ Future<({String quantity, bool saveToCatalog})?> askGroceryQuantity(
                 onSubmitted: (_) => submit(),
                 decoration: const InputDecoration(
                   labelText: 'Quantity (optional)',
-                  hintText: 'e.g. 1 kg, 2 packets, 1 dozen',
                   border: OutlineInputBorder(),
                 ),
               ),
@@ -1308,6 +1869,20 @@ class _GroceryEditSheetState extends ConsumerState<_GroceryEditSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text('Edit item', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+              ),
+              IconButton(
+                tooltip: 'Close',
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.close, size: 20),
+                onPressed: () => Navigator.pop(context),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
           TextField(
             controller: _name,
             textCapitalization: TextCapitalization.sentences,

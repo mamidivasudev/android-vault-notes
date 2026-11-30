@@ -1841,6 +1841,12 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
                         ? _selectAllBills
                         : (_currentIndex == 10 ? _selectAllGrocery : _selectAllLinks))),
           ),
+          if (_currentIndex == 10 && !ref.watch(grocerySelectBoughtProvider))
+            IconButton(
+              icon: const Icon(Icons.check_circle_outline, color: Color(0xFF16A34A)),
+              tooltip: 'Mark all bought',
+              onPressed: _markSelectedGroceryBought,
+            ),
           IconButton(
             icon: const Icon(Icons.delete, color: Colors.red),
             onPressed: _currentIndex == 0
@@ -2331,6 +2337,36 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
     } else {
       ref.read(selectedGroceryProvider.notifier).selectAll(allIds);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${allIds.length} groceries selected')));
+    }
+  }
+
+  Future<void> _markSelectedGroceryBought() async {
+    final ids = ref.read(selectedGroceryProvider);
+    if (ids.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Tick the items to mark bought first'), duration: Duration(seconds: 2)),
+      );
+      return;
+    }
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Mark all bought?'),
+        content: Text('Move ${ids.length} selected item${ids.length == 1 ? '' : 's'} to Bought?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('No')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Yes')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await ref.read(groceryProvider.notifier).markItemsBought(Set<String>.from(ids));
+    ref.read(selectedGroceryProvider.notifier).clear();
+    ref.read(isSelectionModeProvider.notifier).setState(false);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${ids.length} item${ids.length == 1 ? '' : 's'} moved to Bought')),
+      );
     }
   }
 

@@ -564,6 +564,7 @@ class _MileageViewState extends ConsumerState<MileageView> {
   Widget build(BuildContext context) {
     final entries = ref.watch(fuelEntriesProvider);
     final mileage = _averageMileage(entries);
+    final tripStats = computeTripStats(entries);
     final grouped = _groupByMonth(entries);
     final airMessage = _getAirFilledMessage(entries);
 
@@ -758,6 +759,7 @@ class _MileageViewState extends ConsumerState<MileageView> {
                         _MonthSection(
                           month: month,
                           entries: grouped[month]!,
+                          tripStats: tripStats,
                           tankCapacity: _tankCapacity,
                           onEditTank: _editTankCapacity,
                           onDelete: (entry) {
@@ -831,6 +833,7 @@ class _MileageViewState extends ConsumerState<MileageView> {
 class _MonthSection extends StatelessWidget {
   final String month;
   final List<FuelEntry> entries;
+  final Map<FuelEntry, ({double? kmsWent, double? petrolUsed, double? tripKms})> tripStats;
   final void Function(FuelEntry) onDelete;
   final void Function(FuelEntry) onEdit;
   final double tankCapacity;
@@ -839,6 +842,7 @@ class _MonthSection extends StatelessWidget {
   const _MonthSection({
     required this.month,
     required this.entries,
+    required this.tripStats,
     required this.tankCapacity,
     required this.onEditTank,
     required this.onDelete,
@@ -871,6 +875,17 @@ class _MonthSection extends StatelessWidget {
                 children: [
                   const SizedBox(height: 4),
                   Text('Odometer : ${entries[i].odometer.toStringAsFixed(0)} km', style: const TextStyle(color: Colors.white70)),
+                  if (tripStats[entries[i]]?.kmsWent != null)
+                    Text(
+                      'Kms went : +${tripStats[entries[i]]!.kmsWent!.toStringAsFixed(0)} km',
+                      style: const TextStyle(color: Colors.tealAccent, fontWeight: FontWeight.w600),
+                    ),
+                  if (tripStats[entries[i]]?.petrolUsed != null && tripStats[entries[i]]?.tripKms != null)
+                    Text(
+                      'Petrol used : ${tripStats[entries[i]]!.petrolUsed!.toStringAsFixed(2)} L '
+                      '(${(tripStats[entries[i]]!.tripKms! / tripStats[entries[i]]!.petrolUsed!).toStringAsFixed(1)} km/l)',
+                      style: const TextStyle(color: Colors.lightBlueAccent, fontWeight: FontWeight.w600),
+                    ),
                   if (entries[i].liters != null) Text('Liters filled : ${entries[i].liters!.toStringAsFixed(2)} L', style: const TextStyle(color: Colors.white70)),
                   if (entries[i].isFullTank == false)
                     const Text('Partial fill', style: TextStyle(color: Colors.orangeAccent)),
@@ -1270,4 +1285,53 @@ double? averageMileage(List<FuelEntry> entries) {
     }
   }
   return litres > 0 ? distance / litres : null;
+}
+
+/// Computes per-entry distance since previous fill (`kmsWent`) and full-tank
+/// segment fuel used (`petrolUsed` over `tripKms`).
+Map<FuelEntry, ({double? kmsWent, double? petrolUsed, double? tripKms})> computeTripStats(List<FuelEntry> entries) {
+  final result = Map<FuelEntry, ({double? kmsWent, double? petrolUsed, double? tripKms})>.identity();
+  FuelEntry? prevOdo;
+  FuelEntry? lastFull;
+  double pending = 0;
+
+  for (final e in entries) {
+    double? kmsWent;
+    if (e.hasOdometer) {
+      if (prevOdo != null && e.odometer > prevOdo.odometer) {
+        kmsWent = e.odometer - prevOdo.odometer;
+      }
+      prevOdo = e;
+    }
+
+    double? petrolUsed;
+    double? tripKms;
+    final l = e.liters;
+    if (l != null && l > 0) {
+      if (!e.hasOdometer) {
+        if (lastFull != null) pending += l;
+      } else {
+        final isFull = e.isFullTank ?? true;
+        if (lastFull == null) {
+          if (isFull) lastFull = e;
+        } else {
+          pending += l;
+          if (isFull) {
+            final d = e.odometer - lastFull.odometer;
+            if (d > 0 && pending > 0) {
+              petrolUsed = pending;
+              tripKms = d;
+            }
+            lastFull = e;
+            pending = 0;
+          }
+        }
+      }
+    }
+
+    if (kmsWent != null || petrolUsed != null) {
+      result[e] = (kmsWent: kmsWent, petrolUsed: petrolUsed, tripKms: tripKms);
+    }
+  }
+  return result;
 }

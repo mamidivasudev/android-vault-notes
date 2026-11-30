@@ -410,6 +410,7 @@ class _MileageViewState extends ConsumerState<MileageView> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: const Color(0xFF1E2336),
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (context) => AddServiceSheet(
@@ -436,6 +437,7 @@ class _MileageViewState extends ConsumerState<MileageView> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: const Color(0xFF0F1530),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -952,7 +954,7 @@ class _AddEntrySheetState extends State<AddEntrySheet> {
   final _litersController = TextEditingController();
   final _commentsController = TextEditingController();
   bool _airFilled = false;
-  bool _fullTank = true;
+  bool _fullTank = false;
 
   @override
   void initState() {
@@ -973,10 +975,10 @@ class _AddEntrySheetState extends State<AddEntrySheet> {
   Widget build(BuildContext context) {
     return Padding(
       padding: EdgeInsets.only(
-        left: 20,
-        right: 20,
-        top: 20,
-        bottom: MediaQuery.of(context).viewInsets.bottom + MediaQuery.of(context).padding.bottom + 20,
+        left: 16,
+        right: 16,
+        top: 12,
+        bottom: MediaQuery.of(context).viewInsets.bottom + MediaQuery.of(context).padding.bottom + 12,
       ),
       child: SingleChildScrollView(
         child: Form(
@@ -984,7 +986,10 @@ class _AddEntrySheetState extends State<AddEntrySheet> {
           child: Theme(
             data: Theme.of(context).copyWith(
               inputDecorationTheme: const InputDecorationTheme(
-                labelStyle: TextStyle(color: Colors.white70),
+                isDense: true,
+                contentPadding: EdgeInsets.symmetric(vertical: 8),
+                labelStyle: TextStyle(color: Colors.white70, fontSize: 15),
+                floatingLabelStyle: TextStyle(color: Colors.white, fontSize: 14),
                 enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.white24)),
               ),
             ),
@@ -992,77 +997,123 @@ class _AddEntrySheetState extends State<AddEntrySheet> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(widget.initialEntry == null ? 'Add Fuel Entry' : 'Edit Fuel Entry', 
-                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white)),
-                const SizedBox(height: 16),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text('Date: ${DateFormat('d MMM yyyy').format(_selectedDate)}', style: const TextStyle(color: Colors.white)),
-                  trailing: const Icon(Icons.calendar_today, size: 18, color: Colors.white),
-                  onTap: () async {
-                    final picked = await showDatePicker(
-                      context: context,
-                      initialDate: _selectedDate,
-                      firstDate: DateTime(2020),
-                      lastDate: DateTime(2100),
-                    );
-                    if (picked != null) setState(() => _selectedDate = picked);
-                  },
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        widget.initialEntry == null ? 'Add Fuel Entry' : 'Edit Fuel Entry',
+                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white),
+                      ),
+                    ),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () async {
+                        final picked = await showDatePicker(
+                          context: context,
+                          initialDate: _selectedDate,
+                          firstDate: DateTime(2020),
+                          lastDate: DateTime(2100),
+                        );
+                        if (picked != null) setState(() => _selectedDate = picked);
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.calendar_today, size: 14, color: Colors.white70),
+                            const SizedBox(width: 6),
+                            Text(
+                              DateFormat('d MMM yyyy').format(_selectedDate),
+                              style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
+                const SizedBox(height: 8),
                 TextFormField(
                   controller: _odoController,
+                  autofocus: widget.initialEntry == null,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  textInputAction: TextInputAction.next,
                   decoration: const InputDecoration(labelText: 'Odometer reading (km)'),
                   style: const TextStyle(color: Colors.white),
                   validator: (v) => _parseNum(v) == null ? 'Enter odometer km' : null,
                 ),
-                const SizedBox(height: 10),
-                TextFormField(
-                  controller: _rupeesController,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(labelText: 'Amount paid (rs)'),
-                  style: const TextStyle(color: Colors.white),
-                  validator: (v) => _parseNum(v) == null ? 'Enter amount' : null,
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _rupeesController,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(labelText: 'Amount paid (rs)'),
+                        style: const TextStyle(color: Colors.white),
+                        validator: (v) => _parseNum(v) == null ? 'Enter amount' : null,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _litersController,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(labelText: 'Liters filled'),
+                        style: const TextStyle(color: Colors.white),
+                        validator: (v) => (v != null && v.trim().isNotEmpty && _parseNum(v) == null) ? 'Enter a valid number' : null,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 10),
-                TextFormField(
-                  controller: _litersController,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(
-                    labelText: 'Liters filled (optional, only if full tank)',
-                  ),
-                  style: const TextStyle(color: Colors.white),
-                  validator: (v) => (v != null && v.trim().isNotEmpty && _parseNum(v) == null) ? 'Enter a valid number' : null,
-                ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 TextFormField(
                   controller: _commentsController,
+                  textInputAction: TextInputAction.done,
                   decoration: const InputDecoration(labelText: 'Comments (optional)'),
                   style: const TextStyle(color: Colors.white),
-                  maxLines: 2,
+                  maxLines: 1,
                 ),
-                const SizedBox(height: 10),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Full tank', style: TextStyle(color: Colors.white)),
-                  subtitle: const Text('Turn off for a partial top-up (keeps mileage accurate)',
-                      style: TextStyle(color: Colors.white54, fontSize: 11)),
-                  value: _fullTank,
-                  onChanged: (val) => setState(() => _fullTank = val),
-                  activeThumbColor: Colors.deepPurple,
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Expanded(
+                      child: SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        visualDensity: VisualDensity.compact,
+                        title: const Text('Full tank', style: TextStyle(color: Colors.white, fontSize: 14.5)),
+                        value: _fullTank,
+                        onChanged: (val) => setState(() => _fullTank = val),
+                        activeThumbColor: Colors.deepPurple,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        visualDensity: VisualDensity.compact,
+                        title: const Text('Air filled', style: TextStyle(color: Colors.white, fontSize: 14.5)),
+                        value: _airFilled,
+                        onChanged: (val) => setState(() => _airFilled = val),
+                        activeThumbColor: Colors.deepPurple,
+                      ),
+                    ),
+                  ],
                 ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Air filled', style: TextStyle(color: Colors.white)),
-                  value: _airFilled,
-                  onChanged: (val) => setState(() => _airFilled = val),
-                  activeThumbColor: Colors.deepPurple,
-                ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Colors.deepPurple,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
                   ),
                   onPressed: () async {
                     if (_formKey.currentState!.validate()) {
@@ -1148,10 +1199,10 @@ class _AddServiceSheetState extends State<AddServiceSheet> {
   Widget build(BuildContext context) {
     return Padding(
       padding: EdgeInsets.only(
-        left: 20,
-        right: 20,
-        top: 20,
-        bottom: MediaQuery.of(context).viewInsets.bottom + MediaQuery.of(context).padding.bottom + 20,
+        left: 16,
+        right: 16,
+        top: 12,
+        bottom: MediaQuery.of(context).viewInsets.bottom + MediaQuery.of(context).padding.bottom + 12,
       ),
       child: SingleChildScrollView(
         child: Form(
@@ -1159,7 +1210,10 @@ class _AddServiceSheetState extends State<AddServiceSheet> {
           child: Theme(
             data: Theme.of(context).copyWith(
               inputDecorationTheme: const InputDecorationTheme(
-                labelStyle: TextStyle(color: Colors.white70),
+                isDense: true,
+                contentPadding: EdgeInsets.symmetric(vertical: 8),
+                labelStyle: TextStyle(color: Colors.white70, fontSize: 15),
+                floatingLabelStyle: TextStyle(color: Colors.white, fontSize: 14),
                 enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.white24)),
               ),
             ),
@@ -1167,58 +1221,95 @@ class _AddServiceSheetState extends State<AddServiceSheet> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(widget.initialEntry == null ? 'Add Service' : 'Edit Service', 
-                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white)),
-                const SizedBox(height: 16),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text('Date: ${DateFormat('d MMM yyyy').format(_selectedDate)}', style: const TextStyle(color: Colors.white)),
-                  trailing: const Icon(Icons.calendar_today, size: 18, color: Colors.white),
-                  onTap: () async {
-                    final picked = await showDatePicker(
-                      context: context,
-                      initialDate: _selectedDate,
-                      firstDate: DateTime(2020),
-                      lastDate: DateTime(2100),
-                    );
-                    if (picked != null) setState(() => _selectedDate = picked);
-                  },
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        widget.initialEntry == null ? 'Add Service' : 'Edit Service',
+                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white),
+                      ),
+                    ),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () async {
+                        final picked = await showDatePicker(
+                          context: context,
+                          initialDate: _selectedDate,
+                          firstDate: DateTime(2020),
+                          lastDate: DateTime(2100),
+                        );
+                        if (picked != null) setState(() => _selectedDate = picked);
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.calendar_today, size: 14, color: Colors.white70),
+                            const SizedBox(width: 6),
+                            Text(
+                              DateFormat('d MMM yyyy').format(_selectedDate),
+                              style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                TextFormField(
-                  controller: _odoController,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(labelText: 'Service Odometer (km)'),
-                  style: const TextStyle(color: Colors.white),
-                  validator: (v) => _parseNum(v) == null ? 'Enter service km' : null,
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _odoController,
+                        autofocus: widget.initialEntry == null,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(labelText: 'Service Odometer (km)'),
+                        style: const TextStyle(color: Colors.white),
+                        validator: (v) => _parseNum(v) == null ? 'Enter service km' : null,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _nextOdoController,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(labelText: 'Next Due Odometer (km)'),
+                        style: const TextStyle(color: Colors.white),
+                        validator: (v) => _parseNum(v) == null ? 'Enter next due km' : null,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 10),
-                TextFormField(
-                  controller: _nextOdoController,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(labelText: 'Next Due Odometer (km)'),
-                  style: const TextStyle(color: Colors.white),
-                  validator: (v) => _parseNum(v) == null ? 'Enter next due km' : null,
-                ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 TextFormField(
                   controller: _costController,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  textInputAction: TextInputAction.next,
                   decoration: const InputDecoration(labelText: 'Amount paid (rs)'),
                   style: const TextStyle(color: Colors.white),
                   validator: (v) => _parseNum(v) == null ? 'Enter amount' : null,
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 TextFormField(
                   controller: _commentsController,
+                  textInputAction: TextInputAction.done,
                   decoration: const InputDecoration(labelText: 'Comments (what was done)'),
                   style: const TextStyle(color: Colors.white),
-                  maxLines: 2,
+                  maxLines: 1,
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 12),
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Colors.deepPurple,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
                   ),
                   onPressed: () {
                     if (_formKey.currentState!.validate()) {

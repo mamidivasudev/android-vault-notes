@@ -466,13 +466,12 @@ class _GroceryViewState extends ConsumerState<GroceryView> {
           children: [
             // Own categories (Weekend, Pooja…) like Notes; "All" first.
             CategoryChipBar(
-              compact: true,
               showFavoriteButton: false,
               categories: [kAllGroceryLists, ...lists],
               selectedCategory: viewing,
               onSelected: (c) => ref.read(selectedGroceryListProvider.notifier).state = c,
               onAddPressed: () => addGroceryList(context, ref),
-              onManagePressed: () => manageGroceryListsDialog(context, ref),
+              onManagePressed: () => _openGrocerySettings(items, bought),
               chipKeys: _listChipKeys,
               showFavoritesOnly: false,
               onFavoriteToggle: () {},
@@ -531,47 +530,128 @@ class _GroceryViewState extends ConsumerState<GroceryView> {
     );
   }
 
-  /// ⋮ menu, shown after the Browse products button.
-  List<Widget> _listActions(List<GroceryItem> items, List<GroceryItem> bought) {
-    final askPrice = ref.watch(askPriceOnBoughtProvider);
-    return [
-      PopupMenuButton<String>(
-        tooltip: 'More',
-        onSelected: (v) => _onMenu(v, items),
-        itemBuilder: (_) => [
-          PopupMenuItem(
-            value: 'toggleAskPrice',
-            child: ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: IgnorePointer(
-                child: SizedBox(
-                  width: 40,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Switch(
-                      value: askPrice,
-                      activeTrackColor: _green,
-                      onChanged: (_) {},
+  void _openGrocerySettings(List<GroceryItem> items, List<GroceryItem> bought) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (sheetCtx) => Consumer(
+        builder: (sheetCtx, sheetRef, _) {
+          final askPrice = sheetRef.watch(askPriceOnBoughtProvider);
+          final hasToBuy = items.any((i) => !i.isPurchased);
+          return SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Theme.of(sheetCtx).colorScheme.onSurface.withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(2),
                     ),
                   ),
-                ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      const Icon(Icons.settings_rounded, color: _green),
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Text('Grocery settings', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                      ),
+                      IconButton(
+                        tooltip: 'Close',
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.close, size: 20),
+                        onPressed: () => Navigator.pop(sheetCtx),
+                      ),
+                    ],
+                  ),
+                  const Divider(height: 16),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    activeTrackColor: _green,
+                    title: const Text('Ask price when marking bought', style: TextStyle(fontWeight: FontWeight.w600)),
+                    value: askPrice,
+                    onChanged: (_) => _onMenu('toggleAskPrice', items),
+                  ),
+                  const Divider(height: 8),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.storefront_rounded, color: _green),
+                    title: const Text('Browse products', style: TextStyle(fontWeight: FontWeight.w600)),
+                    onTap: () {
+                      Navigator.pop(sheetCtx);
+                      _openBrowse();
+                    },
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.category_outlined, color: _green),
+                    title: const Text('Manage categories', style: TextStyle(fontWeight: FontWeight.w600)),
+                    onTap: () {
+                      Navigator.pop(sheetCtx);
+                      manageGroceryListsDialog(context, ref);
+                    },
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.share_outlined, color: _green),
+                    title: const Text('Share list', style: TextStyle(fontWeight: FontWeight.w600)),
+                    onTap: () {
+                      Navigator.pop(sheetCtx);
+                      _share(items);
+                    },
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.save_alt, color: _green),
+                    title: const Text('Save list', style: TextStyle(fontWeight: FontWeight.w600)),
+                    onTap: () {
+                      Navigator.pop(sheetCtx);
+                      _saveAsText(items);
+                    },
+                  ),
+                  if (hasToBuy)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.done_all_rounded, color: _green),
+                      title: const Text('Mark all bought', style: TextStyle(fontWeight: FontWeight.w600)),
+                      onTap: () {
+                        Navigator.pop(sheetCtx);
+                        _onMenu('markAllBought', items);
+                      },
+                    ),
+                  if (bought.isNotEmpty)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.playlist_remove),
+                      title: const Text('Clear bought', style: TextStyle(fontWeight: FontWeight.w600)),
+                      onTap: () {
+                        Navigator.pop(sheetCtx);
+                        _clearBought(items);
+                      },
+                    ),
+                  if (items.isNotEmpty)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.delete_sweep_outlined, color: Colors.red),
+                      title: const Text('Clear items list', style: TextStyle(fontWeight: FontWeight.w600, color: Colors.red)),
+                      onTap: () {
+                        Navigator.pop(sheetCtx);
+                        _onMenu('clearAll', items);
+                      },
+                    ),
+                ],
               ),
-              title: const Text('Ask price when marking bought'),
             ),
-          ),
-          const PopupMenuDivider(),
-          const PopupMenuItem(value: 'catalog', child: ListTile(leading: Icon(Icons.storefront_rounded), title: Text('Browse products'), contentPadding: EdgeInsets.zero)),
-          const PopupMenuItem(value: 'share', child: ListTile(leading: Icon(Icons.share_outlined), title: Text('Share list'), contentPadding: EdgeInsets.zero)),
-          const PopupMenuItem(value: 'saveTxt', child: ListTile(leading: Icon(Icons.save_alt), title: Text('Save list'), contentPadding: EdgeInsets.zero)),
-          if (items.any((i) => !i.isPurchased))
-            const PopupMenuItem(value: 'markAllBought', child: ListTile(leading: Icon(Icons.done_all_rounded, color: _green), title: Text('Mark all bought'), contentPadding: EdgeInsets.zero)),
-          if (bought.isNotEmpty)
-            const PopupMenuItem(value: 'clearBought', child: ListTile(leading: Icon(Icons.playlist_remove), title: Text('Clear bought'), contentPadding: EdgeInsets.zero)),
-          if (items.isNotEmpty)
-            const PopupMenuItem(value: 'clearAll', child: ListTile(leading: Icon(Icons.delete_sweep_outlined, color: Colors.red), title: Text('Clear items list'), contentPadding: EdgeInsets.zero)),
-        ],
+          );
+        },
       ),
-    ];
+    );
   }
 
   // ── Suggestions while typing ──────────────────────────────────────────────
@@ -678,43 +758,30 @@ class _GroceryViewState extends ConsumerState<GroceryView> {
 
     if (items.isEmpty) {
       _boughtTab = false; // the tabs are rebuilt on To buy next time
-      return Column(
-        children: [
-          Align(
-            alignment: Alignment.centerRight,
-            child: Padding(
-              padding: const EdgeInsets.only(right: 4),
-              child: Row(mainAxisSize: MainAxisSize.min, children: _listActions(items, bought)),
-            ),
-          ),
-          Expanded(
-            child: Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, 64),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.shopping_cart_outlined, size: 72, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.25)),
-                    const SizedBox(height: 12),
-                    const Text('Nothing on your list', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Tap + below to add items, or browse products.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6)),
-                    ),
-                    const SizedBox(height: 16),
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.storefront_rounded),
-                      label: const Text('Browse products'),
-                      onPressed: () => _openBrowse(),
-                    ),
-                  ],
-                ),
+      return Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 64),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.shopping_cart_outlined, size: 72, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.25)),
+              const SizedBox(height: 12),
+              const Text('Nothing on your list', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 6),
+              Text(
+                'Tap + below to add items, or browse products.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6)),
               ),
-            ),
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.storefront_rounded),
+                label: const Text('Browse products'),
+                onPressed: () => _openBrowse(),
+              ),
+            ],
           ),
-        ],
+        ),
       );
     }
 
@@ -995,7 +1062,7 @@ class _GroceryViewState extends ConsumerState<GroceryView> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 2, 4, 4),
+          padding: const EdgeInsets.fromLTRB(12, 2, 12, 4),
           child: Row(
             children: [
               Expanded(
@@ -1014,7 +1081,6 @@ class _GroceryViewState extends ConsumerState<GroceryView> {
                   },
                 ),
               ),
-              ..._listActions(items, bought),
             ],
           ),
         ),

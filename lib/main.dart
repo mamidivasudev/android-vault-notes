@@ -126,6 +126,15 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
   late StreamSubscription _intentDataStreamSubscription;
   bool _isAppUnlocked = false;
   bool _hasPurgedTrash = false;
+  int? _lastSyncMs;
+  int? _lastBackupMs;
+  bool _pendingBackup = false;
+
+  String _formatShortTimestamp(int? ms) {
+    if (ms == null) return 'Never';
+    final dt = DateTime.fromMillisecondsSinceEpoch(ms);
+    return DateFormat('d MMM yyyy, h:mm a').format(dt);
+  }
 
 
   void _triggerAppLaunchUnlock() {
@@ -139,6 +148,14 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
   void _loadAppLockState() async {
     final prefs = await SharedPreferences.getInstance();
     final enabled = prefs.getBool('biometric_app_lock_enabled') ?? false;
+    final lastSync = prefs.getInt('last_sync_timestamp_ms');
+    final lastBackup = prefs.getInt('last_backup_timestamp_ms');
+    if (mounted) {
+      setState(() {
+        _lastSyncMs = lastSync;
+        _lastBackupMs = lastBackup;
+      });
+    }
     if (!enabled) {
       setState(() {
         _isAppUnlocked = true;
@@ -349,9 +366,19 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
           const SnackBar(content: Text('Syncing with Google Drive...'), duration: Duration(seconds: 10)),
         );
       } else if (next == SyncStatus.success) {
+        final nowMs = DateTime.now().millisecondsSinceEpoch;
+        final wasBackup = _pendingBackup;
+        _pendingBackup = false;
         SharedPreferences.getInstance().then((prefs) {
-          prefs.setInt('last_sync_timestamp_ms', DateTime.now().millisecondsSinceEpoch);
+          prefs.setInt('last_sync_timestamp_ms', nowMs);
+          if (wasBackup) prefs.setInt('last_backup_timestamp_ms', nowMs);
         });
+        if (mounted) {
+          setState(() {
+            _lastSyncMs = nowMs;
+            if (wasBackup) _lastBackupMs = nowMs;
+          });
+        }
         ScaffoldMessenger.of(context).hideCurrentSnackBar();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(ref.read(syncProvider.notifier).lastMessage ?? 'Sync successful!'), backgroundColor: Colors.green),
@@ -551,7 +578,41 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
       child: Scaffold(
         drawer: isEditingTable ? null : _buildDrawer(vaultPath),
         appBar: (isEditingTable || _currentIndex == 8 || _currentIndex == 9) ? null : _buildAppBar(isSelectionMode, selectedNotes.length, selectedExpenses.length, vaultPath),
-        body: _buildBody(),
+        body: Column(
+          children: [
+            if (ref.watch(syncProvider) == SyncStatus.syncing)
+              SafeArea(
+                top: _currentIndex == 8 || _currentIndex == 9,
+                bottom: false,
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  color: const Color(0xFF1D63D2).withValues(alpha: 0.12),
+                  child: const Row(
+                    children: [
+                      SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                      SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Syncing with Google Drive...',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF1D63D2),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            Expanded(child: _buildBody()),
+          ],
+        ),
         // Hidden only on the menu-only screens (4-6: Recycle Bin, …); every tab keeps it.
         bottomNavigationBar: (isSelectionMode || isEditingTable || (_currentIndex >= 4 && _currentIndex <= 6))
             ? null 
@@ -1251,6 +1312,53 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
                     ],
                   ),
                 ),
+                Consumer(
+                  builder: (context, ref, _) {
+                    final isDark = ref.watch(themeModeProvider) == ThemeMode.dark;
+                    return Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Last Backup',
+                                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: isDark ? Colors.white54 : Colors.black54),
+                                ),
+                                Text(
+                                  _formatShortTimestamp(_lastBackupMs),
+                                  style: TextStyle(fontSize: 10, color: isDark ? Colors.white38 : Colors.black45),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Last Sync',
+                                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: isDark ? Colors.white54 : Colors.black54),
+                                ),
+                                Text(
+                                  _formatShortTimestamp(_lastSyncMs),
+                                  style: TextStyle(fontSize: 10, color: isDark ? Colors.white38 : Colors.black45),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
                 ListTile(
                   dense: true,
                   visualDensity: const VisualDensity(horizontal: 0, vertical: -4),
@@ -1395,7 +1503,9 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
                   children: [
                     Icon(info['icon'] as IconData, color: info['color'] as Color, size: 20),
                     const SizedBox(width: 10),
-                    Text(info['name'] as String, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
+                    Expanded(
+                      child: Text(info['name'] as String, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
+                    ),
                   ],
                 ),
                 value: selectedFiles.contains(file),
@@ -1460,6 +1570,7 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
                 
                 if (context.mounted) {
                   Navigator.pop(context);
+                  _pendingBackup = true;
                   ref.read(syncProvider.notifier).syncWithDrive(selectedFiles: selectedFiles.toList());
                 }
               },
@@ -1491,6 +1602,7 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
           TextButton(
             onPressed: () {
               Navigator.pop(ctx);
+              _pendingBackup = false;
               ref.read(syncProvider.notifier).downloadFromDrive();
             },
             child: const Text('Restore', style: TextStyle(color: Colors.red)),

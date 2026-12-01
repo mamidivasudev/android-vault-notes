@@ -1474,16 +1474,25 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
   void _showRestoreConfirm() {
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Restore from Cloud?'),
-        content: const Text('This will OVERWRITE your current local data with the backup from Google Drive. Continue?'),
+      builder: (ctx) => AlertDialog(
+        title: const Text('Backup before Restore?'),
+        content: const Text(
+          'Restoring will REPLACE your phone\'s current data with the copy from Google Drive.\n\nHave you backed up everything on this phone first?',
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton.tonal(
+            onPressed: () {
+              Navigator.pop(ctx);
+              _showBackupSelectionDialog();
+            },
+            child: const Text('Backup First'),
+          ),
           TextButton(
             onPressed: () {
-              Navigator.pop(context);
+              Navigator.pop(ctx);
               ref.read(syncProvider.notifier).downloadFromDrive();
-            }, 
+            },
             child: const Text('Restore', style: TextStyle(color: Colors.red)),
           ),
         ],

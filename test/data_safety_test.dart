@@ -6,7 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vault_notes/models.dart';
 import 'package:vault_notes/notification_service.dart';
 import 'package:vault_notes/vault_service.dart';
-import 'package:vault_notes/views/mileage_view.dart' show averageMileage;
+import 'package:vault_notes/views/mileage_view.dart' show averageMileage, latestMileage;
 
 void main() {
   group('Bill cycles', () {
@@ -93,6 +93,41 @@ void main() {
       expect(e.liters, isNull);
       final bad = FuelEntry.fromJson({'date': null, 'odometer': null, 'rupees': null});
       expect(bad.hasOdometer, isFalse);
+      expect(bad.tripA, isNull);
+      expect(bad.tripF, isNull);
+
+      final withTrips = FuelEntry.fromJson({
+        'date': '2026-01-01',
+        'odometer': 100,
+        'rupees': 200,
+        'tripA': 45.5,
+        'tripF': 12.0,
+      });
+      expect(withTrips.tripA, 45.5);
+      expect(withTrips.tripF, 12.0);
+      expect(withTrips.toJson()['tripA'], 45.5);
+      expect(withTrips.toJson()['tripF'], 12.0);
+    });
+
+    test('latestMileage returns the most recent completed full-tank segment', () {
+      final entries = [
+        fill('2026-01-01', 1000, 4, full: true),
+        fill('2026-01-05', 1150, 3, full: true), // 150 / 3 = 50 km/l
+        fill('2026-01-10', 1200, 1, full: false),
+        fill('2026-01-15', 1310, 3, full: true), // 160 / (1 + 3) = 40 km/l
+      ];
+      expect(latestMileage(entries), closeTo(160 / 4, 1e-9));
+      // Pending partial at the end does not override the latest completed segment
+      entries.add(fill('2026-01-20', 1350, 1.5, full: false));
+      expect(latestMileage(entries), closeTo(160 / 4, 1e-9));
+    });
+
+    test('latestMileage returns null when no full-tank segment is completed', () {
+      final entries = [
+        fill('2026-01-01', 1000, 4, full: true),
+        fill('2026-01-05', 1100, 2, full: false),
+      ];
+      expect(latestMileage(entries), isNull);
     });
   });
 

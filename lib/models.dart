@@ -701,6 +701,8 @@ class FuelEntry {
   /// Whether the tank was filled to full. Null for entries saved before this
   /// flag existed (those are treated as full fills, the old behaviour).
   final bool? isFullTank;
+  final double? tripA;
+  final double? tripF;
 
   FuelEntry({
     required this.date,
@@ -710,6 +712,8 @@ class FuelEntry {
     this.comments,
     this.airFilled = false,
     this.isFullTank,
+    this.tripA,
+    this.tripF,
   });
 
   /// Odometer 0 means "not recorded".
@@ -723,6 +727,8 @@ class FuelEntry {
         'comments': comments,
         'airFilled': airFilled,
         if (isFullTank != null) 'isFullTank': isFullTank,
+        if (tripA != null) 'tripA': tripA,
+        if (tripF != null) 'tripF': tripF,
       };
 
   factory FuelEntry.fromJson(Map<String, dynamic> json) => FuelEntry(
@@ -733,6 +739,8 @@ class FuelEntry {
         comments: json['comments']?.toString(),
         airFilled: json['airFilled'] == true,
         isFullTank: json['isFullTank'] is bool ? json['isFullTank'] as bool : null,
+        tripA: (json['tripA'] as num?)?.toDouble(),
+        tripF: (json['tripF'] as num?)?.toDouble(),
       );
 }
 

@@ -171,6 +171,13 @@ class _MileageViewState extends ConsumerState<MileageView> {
     return odo.reduce((a, b) => a > b ? a : b) - odo.reduce((a, b) => a < b ? a : b);
   }
 
+  /// Highest valid recorded odometer reading (0 = not recorded).
+  double _currentOdometer(List<FuelEntry> entries) {
+    final odo = entries.where((e) => e.hasOdometer).map((e) => e.odometer);
+    if (odo.isEmpty) return 0;
+    return odo.reduce((a, b) => a > b ? a : b);
+  }
+
   double _totalCost(List<FuelEntry> entries) {
     return entries.fold(0.0, (sum, e) => sum + e.rupees);
   }
@@ -197,9 +204,12 @@ class _MileageViewState extends ConsumerState<MileageView> {
       buffer.writeln('------------');
       for (final entry in fuel.reversed) {
         buffer.writeln('Date: ${DateFormat('d MMM yyyy').format(_parseDate(entry.date))}');
-        buffer.writeln('Odometer: ${entry.odometer.toStringAsFixed(1)} km');
+        buffer.writeln('Odometer: ${entry.hasOdometer ? '${entry.odometer.toStringAsFixed(1)} km' : 'Not recorded'}');
         buffer.writeln('Amount Paid: ${entry.rupees.toStringAsFixed(0)} rs');
         if (entry.liters != null) buffer.writeln('Liters: ${entry.liters!.toStringAsFixed(2)} L');
+        buffer.writeln('Refill Type: ${entry.isFullTank == false ? 'Partial' : 'Full Tank'}');
+        if (entry.tripA != null) buffer.writeln('Trip A: ${entry.tripA!.toStringAsFixed(1)} km');
+        if (entry.tripF != null) buffer.writeln('Trip F: ${entry.tripF!.toStringAsFixed(1)} km');
         if (entry.airFilled) buffer.writeln('Air Filled: Yes');
         if (entry.comments != null && entry.comments!.isNotEmpty) buffer.writeln('Comments: ${entry.comments}');
         buffer.writeln();
@@ -221,6 +231,10 @@ class _MileageViewState extends ConsumerState<MileageView> {
     if (fuel.isNotEmpty) {
       buffer.writeln('\nTotal Distance: ${_totalKm(fuel).toStringAsFixed(0)} km');
       buffer.writeln('Total Cost: ${_totalCost(fuel).toStringAsFixed(0)} rs');
+      final latest = latestMileage(fuel);
+      if (latest != null) {
+        buffer.writeln('Latest Mileage: ${latest.toStringAsFixed(1)} km/l');
+      }
       final avg = _averageMileage(fuel);
       if (avg != null) {
         buffer.writeln('Average Mileage: ${avg.toStringAsFixed(1)} km/l');
@@ -235,7 +249,10 @@ class _MileageViewState extends ConsumerState<MileageView> {
       final fuel = ref.read(fuelEntriesProvider);
       final service = ref.read(serviceEntriesProvider);
       final data = {
-        'fuel': fuel.map((e) => e.toJson()).toList(),
+        'fuel': fuel.map((e) => {
+          ...e.toJson(),
+          'refillType': e.isFullTank == false ? 'partial' : 'full',
+        }).toList(),
         'service': service.map((e) => e.toJson()).toList(),
       };
       final raw = jsonEncode(data);
@@ -567,6 +584,7 @@ class _MileageViewState extends ConsumerState<MileageView> {
     final entries = ref.watch(fuelEntriesProvider);
     final mileage = _averageMileage(entries);
     final tripStats = computeTripStats(entries);
+    final latest = latestMileage(entries, tripStats: tripStats);
     final grouped = _groupByMonth(entries);
     final airMessage = _getAirFilledMessage(entries);
 
@@ -672,7 +690,7 @@ class _MileageViewState extends ConsumerState<MileageView> {
                       Expanded(
                         child: _statCard(
                           'Total Kms',
-                          '${_totalKm(entries).toStringAsFixed(0)} km',
+                          '${_currentOdometer(entries).toStringAsFixed(0)} km',
                           Colors.teal,
                         ),
                       ),
@@ -682,6 +700,21 @@ class _MileageViewState extends ConsumerState<MileageView> {
                           'Total Cost',
                           '${_totalCost(entries).toStringAsFixed(0)} rs',
                           Colors.amber,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: _statCard(
+                          'Latest Mil.',
+                          latest != null
+                              ? '${latest.toStringAsFixed(1)} km/l'
+                              : 'N/A',
+                          Colors.lightBlueAccent,
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -876,7 +909,12 @@ class _MonthSection extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const SizedBox(height: 4),
-                  Text('Odometer : ${entries[i].odometer.toStringAsFixed(0)} km', style: const TextStyle(color: Colors.white70)),
+                  Text(
+                    entries[i].hasOdometer
+                        ? 'Odometer : ${entries[i].odometer.toStringAsFixed(0)} km'
+                        : 'Odometer : Not recorded',
+                    style: TextStyle(color: entries[i].hasOdometer ? Colors.white70 : Colors.white54),
+                  ),
                   if (tripStats[entries[i]]?.kmsWent != null)
                     Text(
                       'Kms went : +${tripStats[entries[i]]!.kmsWent!.toStringAsFixed(0)} km',
@@ -907,6 +945,14 @@ class _MonthSection extends StatelessWidget {
                         Text('Air filled ', style: TextStyle(color: Colors.white70)),
                         Icon(Icons.check_circle, color: Colors.green, size: 16),
                       ],
+                    ),
+                  if (entries[i].tripA != null || entries[i].tripF != null)
+                    Text(
+                      [
+                        if (entries[i].tripA != null) 'Trip A : ${entries[i].tripA!.toStringAsFixed(1)} km',
+                        if (entries[i].tripF != null) 'Trip F : ${entries[i].tripF!.toStringAsFixed(1)} km',
+                      ].join('  ·  '),
+                      style: const TextStyle(color: Colors.white70),
                     ),
                   if (entries[i].comments != null && entries[i].comments!.isNotEmpty) ...[
                     const SizedBox(height: 4),
@@ -952,9 +998,11 @@ class _AddEntrySheetState extends State<AddEntrySheet> {
   final _odoController = TextEditingController();
   final _rupeesController = TextEditingController();
   final _litersController = TextEditingController();
+  final _tripAController = TextEditingController();
+  final _tripFController = TextEditingController();
   final _commentsController = TextEditingController();
   bool _airFilled = false;
-  bool _fullTank = false;
+  bool _partialRefill = false;
 
   @override
   void initState() {
@@ -962,12 +1010,14 @@ class _AddEntrySheetState extends State<AddEntrySheet> {
     if (widget.initialEntry != null) {
       final entry = widget.initialEntry!;
       _selectedDate = _parseDate(entry.date);
-      _odoController.text = entry.odometer.toString();
+      if (entry.hasOdometer) _odoController.text = entry.odometer.toString();
       _rupeesController.text = entry.rupees.toString();
       if (entry.liters != null) _litersController.text = entry.liters.toString();
+      if (entry.tripA != null) _tripAController.text = entry.tripA.toString();
+      if (entry.tripF != null) _tripFController.text = entry.tripF.toString();
       if (entry.comments != null) _commentsController.text = entry.comments!;
       _airFilled = entry.airFilled;
-      _fullTank = entry.isFullTank ?? true;
+      _partialRefill = entry.isFullTank == false;
     }
   }
 
@@ -1043,9 +1093,14 @@ class _AddEntrySheetState extends State<AddEntrySheet> {
                   autofocus: widget.initialEntry == null,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(labelText: 'Odometer reading (km)'),
+                  decoration: const InputDecoration(labelText: 'Odometer reading (km, optional)'),
                   style: const TextStyle(color: Colors.white),
-                  validator: (v) => _parseNum(v) == null ? 'Enter odometer km' : null,
+                  validator: (v) {
+                    if (v == null || v.trim().isEmpty) return null;
+                    final n = _parseNum(v);
+                    if (n == null || n < 0) return 'Enter valid odometer km';
+                    return null;
+                  },
                 ),
                 const SizedBox(height: 8),
                 Row(
@@ -1057,7 +1112,11 @@ class _AddEntrySheetState extends State<AddEntrySheet> {
                         textInputAction: TextInputAction.next,
                         decoration: const InputDecoration(labelText: 'Amount paid (rs)'),
                         style: const TextStyle(color: Colors.white),
-                        validator: (v) => _parseNum(v) == null ? 'Enter amount' : null,
+                        validator: (v) {
+                          final n = _parseNum(v);
+                          if (n == null || n < 0) return 'Enter amount';
+                          return null;
+                        },
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -1068,7 +1127,48 @@ class _AddEntrySheetState extends State<AddEntrySheet> {
                         textInputAction: TextInputAction.next,
                         decoration: const InputDecoration(labelText: 'Liters filled'),
                         style: const TextStyle(color: Colors.white),
-                        validator: (v) => (v != null && v.trim().isNotEmpty && _parseNum(v) == null) ? 'Enter a valid number' : null,
+                        validator: (v) {
+                          if (v == null || v.trim().isEmpty) return null;
+                          final n = _parseNum(v);
+                          if (n == null || n <= 0) return 'Enter > 0 L';
+                          return null;
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _tripAController,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(labelText: 'Trip A (km, optional)'),
+                        style: const TextStyle(color: Colors.white),
+                        validator: (v) {
+                          if (v == null || v.trim().isEmpty) return null;
+                          final n = _parseNum(v);
+                          if (n == null || n < 0) return 'Enter valid km';
+                          return null;
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _tripFController,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(labelText: 'Trip F (km, optional)'),
+                        style: const TextStyle(color: Colors.white),
+                        validator: (v) {
+                          if (v == null || v.trim().isEmpty) return null;
+                          final n = _parseNum(v);
+                          if (n == null || n < 0) return 'Enter valid km';
+                          return null;
+                        },
                       ),
                     ),
                   ],
@@ -1089,9 +1189,9 @@ class _AddEntrySheetState extends State<AddEntrySheet> {
                         contentPadding: EdgeInsets.zero,
                         dense: true,
                         visualDensity: VisualDensity.compact,
-                        title: const Text('Full tank', style: TextStyle(color: Colors.white, fontSize: 14.5)),
-                        value: _fullTank,
-                        onChanged: (val) => setState(() => _fullTank = val),
+                        title: const Text('Partial refill', style: TextStyle(color: Colors.white, fontSize: 14.5)),
+                        value: _partialRefill,
+                        onChanged: (val) => setState(() => _partialRefill = val),
                         activeThumbColor: Colors.deepPurple,
                       ),
                     ),
@@ -1138,14 +1238,23 @@ class _AddEntrySheetState extends State<AddEntrySheet> {
                         if (confirm != true) return;
                       }
 
+                      final liters = _litersController.text.trim().isEmpty
+                          ? null
+                          : _parseNum(_litersController.text);
                       final entry = FuelEntry(
                         date: DateFormat('yyyy-MM-dd').format(_selectedDate),
-                        odometer: _parseNum(_odoController.text)!,
+                        odometer: _odoController.text.trim().isEmpty
+                            ? 0
+                            : _parseNum(_odoController.text)!,
                         rupees: _parseNum(_rupeesController.text)!,
-                        liters: _litersController.text.trim().isEmpty ? null : _parseNum(_litersController.text),
+                        liters: liters,
+                        tripA: _tripAController.text.trim().isEmpty ? null : _parseNum(_tripAController.text),
+                        tripF: _tripFController.text.trim().isEmpty ? null : _parseNum(_tripFController.text),
                         comments: _commentsController.text.trim().isEmpty ? null : _commentsController.text.trim(),
                         airFilled: _airFilled,
-                        isFullTank: _litersController.text.trim().isEmpty ? null : _fullTank,
+                        isFullTank: liters == null
+                            ? (_partialRefill ? false : null)
+                            : !_partialRefill,
                       );
                       widget.onSave(entry);
                       Navigator.pop(context);
@@ -1425,4 +1534,19 @@ Map<FuelEntry, ({double? kmsWent, double? petrolUsed, double? tripKms})> compute
     }
   }
   return result;
+}
+
+/// Returns the mileage (km/l) of the most recent completed full-tank segment.
+double? latestMileage(
+  List<FuelEntry> entries, {
+  Map<FuelEntry, ({double? kmsWent, double? petrolUsed, double? tripKms})>? tripStats,
+}) {
+  final stats = tripStats ?? computeTripStats(entries);
+  for (final e in entries.reversed) {
+    final s = stats[e];
+    if (s != null && s.petrolUsed != null && s.tripKms != null && s.petrolUsed! > 0) {
+      return s.tripKms! / s.petrolUsed!;
+    }
+  }
+  return null;
 }

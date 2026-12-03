@@ -7,6 +7,13 @@ import 'package:vault_notes/models.dart';
 import 'package:vault_notes/notification_service.dart';
 import 'package:vault_notes/vault_service.dart';
 import 'package:vault_notes/views/mileage_view.dart' show averageMileage, latestMileage;
+import 'package:vault_notes/views/mileage_analytics.dart'
+    show
+        ExpenseChartFilter,
+        MileageTimeRange,
+        computeMileageSummary,
+        computeMileageTrend,
+        computeMonthlyExpenses;
 
 void main() {
   group('Bill cycles', () {
@@ -128,6 +135,58 @@ void main() {
         fill('2026-01-05', 1100, 2, full: false),
       ];
       expect(latestMileage(entries), isNull);
+    });
+
+    test('computeMonthlyExpenses returns 12 months with zero-expense months', () {
+      final fuel = [
+        FuelEntry(date: '2026-01-10', odometer: 1000, rupees: 500, liters: 5),
+        FuelEntry(date: '2026-03-15', odometer: 1200, rupees: 300, liters: 3),
+        FuelEntry(date: '2025-12-20', odometer: 800, rupees: 400, liters: 4),
+      ];
+      final service = [
+        ServiceEntry(id: 's1', date: '2026-03-20', odometer: 1250, cost: 1200, nextServiceOdometer: 3000),
+      ];
+      final monthly = computeMonthlyExpenses(fuel, service, 2026);
+      expect(monthly.length, 12);
+      expect(monthly[0].amountFor(ExpenseChartFilter.fuel), 500);
+      expect(monthly[0].amountFor(ExpenseChartFilter.service), 0);
+      expect(monthly[1].amountFor(ExpenseChartFilter.combined), 0); // Feb zero
+      expect(monthly[2].amountFor(ExpenseChartFilter.fuel), 300);
+      expect(monthly[2].amountFor(ExpenseChartFilter.service), 1200);
+      expect(monthly[2].amountFor(ExpenseChartFilter.combined), 1500);
+    });
+
+    test('computeMileageTrend and summary use weighted average and handle partials', () {
+      // Deliberately unsorted input to verify chronological sorting
+      final entries = [
+        fill('2026-03-20', 1360, 4, full: true), // +160 km / 4 L = 40 km/l
+        fill('2026-01-01', 1000, 4, full: true),
+        fill('2026-02-01', 1100, 1, full: false), // partial
+        fill('2026-02-15', 1200, 3, full: true), // +200 km / (1 + 3) = 50 km/l
+        fill('2026-03-25', 1400, 1, full: false), // incomplete cycle at end
+      ];
+      final points = computeMileageTrend(entries, range: MileageTimeRange.allTime);
+      expect(points.length, 2);
+      expect(points[0].mileage, closeTo(50.0, 1e-9));
+      expect(points[1].mileage, closeTo(40.0, 1e-9));
+
+      final summary = computeMileageSummary(points);
+      expect(summary.latest, closeTo(40.0, 1e-9));
+      expect(summary.previous, closeTo(50.0, 1e-9));
+      // Weighted avg: (200 + 160) / (4 + 4) = 360 / 8 = 45.0
+      expect(summary.weightedAverage, closeTo(45.0, 1e-9));
+      expect(summary.highest, closeTo(50.0, 1e-9));
+      expect(summary.lowest, closeTo(40.0, 1e-9));
+      // (40 - 50) / 50 * 100 = -20%
+      expect(summary.changePercent, closeTo(-20.0, 1e-9));
+
+      final recent30 = computeMileageTrend(
+        entries,
+        range: MileageTimeRange.last30Days,
+        now: DateTime(2026, 3, 25),
+      );
+      expect(recent30.length, 1);
+      expect(recent30.first.mileage, closeTo(40.0, 1e-9));
     });
   });
 

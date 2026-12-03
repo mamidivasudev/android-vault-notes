@@ -14,6 +14,7 @@ import '../main_helpers.dart';
 import '../models.dart';
 import '../providers.dart';
 import '../widgets/top_toast.dart';
+import 'mileage_analytics.dart';
 
 // ---------- Mileage View ----------
 class MileageView extends ConsumerStatefulWidget {
@@ -25,7 +26,7 @@ class MileageView extends ConsumerStatefulWidget {
 }
 
 class _MileageViewState extends ConsumerState<MileageView> {
-  bool _isServiceTab = false;
+  int _activeTab = 0; // 0 = Fuel, 1 = Service, 2 = Analytics
   late final PageController _pageController;
   bool _isSyncingLocal = false;
   static const _prefsKey = 'fuel_entries';
@@ -738,40 +739,28 @@ class _MileageViewState extends ConsumerState<MileageView> {
                       padding: const EdgeInsets.all(4),
                       child: Row(
                         children: [
-                          Expanded(
-                            child: GestureDetector(
-                              onTap: () {
-                                setState(() => _isServiceTab = false);
-                                _pageController.animateToPage(0, duration: const Duration(milliseconds: 300), curve: Curves.easeInOut);
-                              },
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(vertical: 8),
-                                decoration: BoxDecoration(
-                                  color: !_isServiceTab ? Colors.deepPurple : Colors.transparent,
-                                  borderRadius: BorderRadius.circular(6),
+                          for (final (idx, label) in [(0, 'Fuel'), (1, 'Service'), (2, 'Analytics')])
+                            Expanded(
+                              child: GestureDetector(
+                                onTap: () {
+                                  setState(() => _activeTab = idx);
+                                  _pageController.animateToPage(
+                                    idx,
+                                    duration: const Duration(milliseconds: 300),
+                                    curve: Curves.easeInOut,
+                                  );
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(vertical: 8),
+                                  decoration: BoxDecoration(
+                                    color: _activeTab == idx ? Colors.deepPurple : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: Text(label, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                                 ),
-                                alignment: Alignment.center,
-                                child: const Text('Fuel', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                               ),
                             ),
-                          ),
-                          Expanded(
-                            child: GestureDetector(
-                              onTap: () {
-                                setState(() => _isServiceTab = true);
-                                _pageController.animateToPage(1, duration: const Duration(milliseconds: 300), curve: Curves.easeInOut);
-                              },
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(vertical: 8),
-                                decoration: BoxDecoration(
-                                  color: _isServiceTab ? Colors.deepPurple : Colors.transparent,
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                alignment: Alignment.center,
-                                child: const Text('Service', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                              ),
-                            ),
-                          ),
                         ],
                       ),
                     ),
@@ -783,7 +772,7 @@ class _MileageViewState extends ConsumerState<MileageView> {
                 controller: _pageController,
                 onPageChanged: (index) {
                   setState(() {
-                    _isServiceTab = index == 1;
+                    _activeTab = index;
                   });
                 },
                 children: [
@@ -810,24 +799,27 @@ class _MileageViewState extends ConsumerState<MileageView> {
                     padding: const EdgeInsets.only(bottom: 100),
                     children: _buildServiceList(),
                   ),
+                  const MileageAnalyticsView(),
                 ],
               ),
             ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () {
-          if (_isServiceTab) {
-            _showAddServiceSheet(context, null);
-          } else {
-            _openEntrySheet();
-          }
-        },
-        backgroundColor: Colors.teal,
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.add),
-        label: Text(_isServiceTab ? 'Add Service' : 'Add Fuel'),
-      ),
+      floatingActionButton: _activeTab == 2
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () {
+                if (_activeTab == 1) {
+                  _showAddServiceSheet(context, null);
+                } else {
+                  _openEntrySheet();
+                }
+              },
+              backgroundColor: Colors.teal,
+              foregroundColor: Colors.white,
+              icon: const Icon(Icons.add),
+              label: Text(_activeTab == 1 ? 'Add Service' : 'Add Fuel'),
+            ),
     );
   }
 

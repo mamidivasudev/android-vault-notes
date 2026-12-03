@@ -1496,33 +1496,58 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
           content: SingleChildScrollView(
             child: Column(
             mainAxisSize: MainAxisSize.min,
-            children: backupFiles.map((file) {
-              final info = fileInfo[file] ?? {'name': file, 'icon': Icons.insert_drive_file, 'color': Colors.grey};
-              return CheckboxListTile(
-                title: Row(
-                  children: [
-                    Icon(info['icon'] as IconData, color: info['color'] as Color, size: 20),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(info['name'] as String, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
-                    ),
-                  ],
+            children: [
+              CheckboxListTile(
+                tristate: true,
+                title: Text(
+                  selectedFiles.length == backupFiles.length ? 'Unselect All' : 'Select All',
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
                 ),
-                value: selectedFiles.contains(file),
-                onChanged: (bool? value) {
+                value: selectedFiles.length == backupFiles.length
+                    ? true
+                    : (selectedFiles.isEmpty ? false : null),
+                onChanged: (_) {
                   setDialogState(() {
-                    if (value == true) {
-                      selectedFiles.add(file);
+                    if (selectedFiles.length == backupFiles.length) {
+                      selectedFiles.clear();
                     } else {
-                      selectedFiles.remove(file);
+                      selectedFiles.addAll(backupFiles);
                     }
                   });
                 },
                 controlAffinity: ListTileControlAffinity.leading,
                 dense: true,
                 contentPadding: EdgeInsets.zero,
-              );
-            }).toList(),
+              ),
+              const Divider(height: 1),
+              ...backupFiles.map((file) {
+                final info = fileInfo[file] ?? {'name': file, 'icon': Icons.insert_drive_file, 'color': Colors.grey};
+                return CheckboxListTile(
+                  title: Row(
+                    children: [
+                      Icon(info['icon'] as IconData, color: info['color'] as Color, size: 20),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(info['name'] as String, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
+                      ),
+                    ],
+                  ),
+                  value: selectedFiles.contains(file),
+                  onChanged: (bool? value) {
+                    setDialogState(() {
+                      if (value == true) {
+                        selectedFiles.add(file);
+                      } else {
+                        selectedFiles.remove(file);
+                      }
+                    });
+                  },
+                  controlAffinity: ListTileControlAffinity.leading,
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                );
+              }),
+            ],
           ),
           ),
           actions: [

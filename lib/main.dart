@@ -20,6 +20,8 @@ import 'widgets/scroll_nav_bar.dart';
 import 'widgets/voice_expense_sheet.dart';
 import 'widgets/voice_mic.dart';
 import 'widgets/voice_note_grocery.dart';
+import 'services/sms_debit_service.dart';
+import 'services/sms_debit_service.dart';
 import 'extras/dates_view.dart';
 import 'extras/journal_view.dart';
 import 'views/expenses_view.dart';
@@ -116,7 +118,7 @@ const allTabs = [
   AppTab('journal', 'Diary', Icons.menu_book_outlined, Icons.menu_book, 14),
 ];
 
-class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStateMixin {
+class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStateMixin, WidgetsBindingObserver {
   int _currentIndex = 0;
   late PageController _pageController;
   late AnimationController _syncAnimationController;
@@ -250,8 +252,16 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
       }
     });
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addObserver(this);
+    SmsDebitService.registerHandler(ref, onOpenDebit: _openDebitPromptById);
+
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       _checkBackupReminder();
+      await SmsDebitService.syncFromAndroid(ref);
+      final initialDebitId = await SmsDebitService.consumeInitialDebitId();
+      if (initialDebitId != null && initialDebitId.isNotEmpty) {
+        _openDebitPromptById(initialDebitId);
+      }
     });
 
     _loadAppLockState();
@@ -323,7 +333,27 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
   // _checkVaultStatus is replaced by the Setup Screen in build()
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      SmsDebitService.syncFromAndroid(ref);
+    }
+  }
+
+  void _openDebitPromptById(String debitId) {
+    if (!mounted) return;
+    final list = ref.read(pendingDebitsProvider);
+    final idx = list.indexWhere((d) => d.id == debitId);
+    if (idx == -1) return;
+    setState(() => _currentIndex = 1);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      showQuickSaveDebitDialog(context, ref, list[idx]);
+    });
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _pageController.dispose();
     _syncAnimationController.dispose();
     _searchController.dispose();

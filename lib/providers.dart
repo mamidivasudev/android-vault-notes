@@ -856,6 +856,9 @@ class ExpenseCategoriesNotifier extends Notifier<List<String>> {
     if (ref.read(selectedExpenseCategoryProvider) == oldName) {
       ref.read(selectedExpenseCategoryProvider.notifier).state = newName;
     }
+    if (ref.read(focusedExpenseCategoryProvider) == oldName) {
+      ref.read(focusedExpenseCategoryProvider.notifier).setFocus(newName);
+    }
     _save();
   }
 
@@ -875,6 +878,9 @@ class ExpenseCategoriesNotifier extends Notifier<List<String>> {
 
     if (ref.read(selectedExpenseCategoryProvider) == category) {
       ref.read(selectedExpenseCategoryProvider.notifier).state = state.isNotEmpty ? state.first : '';
+    }
+    if (ref.read(focusedExpenseCategoryProvider) == category) {
+      ref.read(focusedExpenseCategoryProvider.notifier).setFocus(defaultCat);
     }
     _save();
   }
@@ -924,6 +930,44 @@ class SelectedExpenseCategoryNotifier extends Notifier<String> {
 }
 
 final selectedExpenseCategoryProvider = NotifierProvider<SelectedExpenseCategoryNotifier, String>(SelectedExpenseCategoryNotifier.new);
+
+class FocusedExpenseCategoryNotifier extends Notifier<String> {
+  static const _key = 'focused_expense_category';
+  Future<void>? _initFuture;
+
+  @override
+  String build() {
+    _initFuture = _loadSaved();
+    return 'All';
+  }
+
+  Future<void> _loadSaved() async {
+    final prefs = await SharedPreferences.getInstance();
+    await ref.read(expenseCategoriesProvider.notifier)._initFuture;
+    final saved = prefs.getString(_key);
+    final categories = ref.read(expenseCategoriesProvider);
+    if (saved != null && saved.isNotEmpty && categories.contains(saved)) {
+      state = saved;
+    } else if (categories.isNotEmpty) {
+      state = categories.first;
+    }
+  }
+
+  Future<String> getEffectiveFocus() async {
+    await _initFuture;
+    final categories = ref.read(expenseCategoriesProvider);
+    if (state.isNotEmpty && categories.contains(state)) return state;
+    return categories.isNotEmpty ? categories.first : 'All';
+  }
+
+  void setFocus(String category) {
+    if (category.isEmpty) return;
+    state = category;
+    SharedPreferences.getInstance().then((prefs) => prefs.setString(_key, category));
+  }
+}
+
+final focusedExpenseCategoryProvider = NotifierProvider<FocusedExpenseCategoryNotifier, String>(FocusedExpenseCategoryNotifier.new);
 
 class CategoriesNotifier extends Notifier<List<String>> {
   Future<void>? _initFuture;

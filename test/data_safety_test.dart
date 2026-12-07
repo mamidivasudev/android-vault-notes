@@ -14,6 +14,7 @@ import 'package:vault_notes/views/mileage_analytics.dart'
         computeMileageSummary,
         computeMileageTrend,
         computeMonthlyExpenses;
+import 'package:vault_notes/services/sms_debit_service.dart' show parseDebitSmsText;
 
 void main() {
   group('Bill cycles', () {
@@ -187,6 +188,28 @@ void main() {
       );
       expect(recent30.length, 1);
       expect(recent30.first.mileage, closeTo(40.0, 1e-9));
+    });
+  });
+
+  group('Bank debit SMS parser', () {
+    test('extracts amount from typical UPI / bank debit SMS', () {
+      final p1 = parseDebitSmsText('Rs.220.00 debited from A/c XX1234 via UPI to Chai Point');
+      expect(p1, isNotNull);
+      expect(p1!.amount, 220.0);
+
+      final p2 = parseDebitSmsText('Dear Customer, INR 1,450.50 spent on your Card XX9876 at Amazon');
+      expect(p2, isNotNull);
+      expect(p2!.amount, 1450.50);
+
+      final p3 = parseDebitSmsText('₹75 paid to Metro via PhonePe');
+      expect(p3, isNotNull);
+      expect(p3!.amount, 75.0);
+    });
+
+    test('ignores OTP, credit, and failed messages', () {
+      expect(parseDebitSmsText('Your OTP is 458921 for Rs. 500 transaction'), isNull);
+      expect(parseDebitSmsText('Rs. 1000.00 credited to your A/c XX1234'), isNull);
+      expect(parseDebitSmsText('Your payment of Rs. 220.00 failed due to timeout'), isNull);
     });
   });
 

@@ -10,6 +10,7 @@ import '../widgets/expense_card.dart';
 import '../widgets/empty_state.dart';
 import '../dialogs/expense_dialog.dart';
 import '../main_helpers.dart';
+import '../services/sms_debit_service.dart';
 
 class ExpensesView extends ConsumerStatefulWidget {
   const ExpensesView({super.key});
@@ -141,6 +142,8 @@ class _ExpensesViewState extends ConsumerState<ExpensesView> {
                   _showSortOptions(context, ref);
                 } else if (val == 'group') {
                   ref.read(showGroupedExpensesProvider.notifier).state = !ref.read(showGroupedExpensesProvider);
+                } else if (val == 'test_debit') {
+                  await SmsDebitService.triggerTestDebit(ref);
                 }
               },
               itemBuilder: (context) => [
@@ -149,10 +152,12 @@ class _ExpensesViewState extends ConsumerState<ExpensesView> {
                 PopupMenuItem(value: 'breakdown', child: Text(_showBreakdown ? 'Hide Breakdown' : 'Show Breakdown', style: const TextStyle(fontSize: 13))),
                 const PopupMenuItem(value: 'sort', child: Text('Sort', style: TextStyle(fontSize: 13))),
                 PopupMenuItem(value: 'group', child: Text(ref.watch(showGroupedExpensesProvider) ? 'Show Flat List' : 'Group by Date', style: const TextStyle(fontSize: 13))),
+                const PopupMenuItem(value: 'test_debit', child: Text('Test Debit Alert', style: TextStyle(fontSize: 13))),
               ],
             ),
           ],
         ),
+        _buildFocusAndSmsBar(currentSelectedCat),
         _buildSummaryBar(categoryExpenses, currentSelectedCat, monthOut),
         if (_showBreakdown)
           ConstrainedBox(
@@ -179,6 +184,303 @@ class _ExpensesViewState extends ConsumerState<ExpensesView> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildFocusAndSmsBar(String currentSelectedCat) {
+    final focusedCat = ref.watch(focusedExpenseCategoryProvider);
+    final isFocused = focusedCat == currentSelectedCat;
+    final hasSmsPerm = ref.watch(smsPermissionProvider);
+    final hasNotifPerm = ref.watch(notificationPermissionProvider);
+    final pendingDebits = ref.watch(pendingDebitsProvider);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 2),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: isFocused
+                        ? const Color(0xFF10B981).withValues(alpha: 0.12)
+                        : (isDark ? const Color(0xFF0F172A) : Colors.grey.shade100),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: isFocused
+                          ? const Color(0xFF10B981).withValues(alpha: 0.5)
+                          : (isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0)),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        isFocused ? Icons.gps_fixed : Icons.gps_not_fixed,
+                        size: 15,
+                        color: isFocused ? const Color(0xFF10B981) : Colors.grey,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          isFocused
+                              ? 'Set Focus: ON ($currentSelectedCat)'
+                              : 'Set Focus (Active: ${focusedCat.isEmpty ? 'None' : focusedCat})',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: isFocused ? FontWeight.w700 : FontWeight.w500,
+                            color: isFocused
+                                ? const Color(0xFF10B981)
+                                : (isDark ? Colors.white70 : Colors.black87),
+                          ),
+                        ),
+                      ),
+                      Transform.scale(
+                        scale: 0.78,
+                        child: Switch(
+                          value: isFocused,
+                          activeThumbColor: const Color(0xFF10B981),
+                          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          onChanged: (val) {
+                            if (val && currentSelectedCat.isNotEmpty) {
+                              ref
+                                  .read(focusedExpenseCategoryProvider.notifier)
+                                  .setFocus(currentSelectedCat);
+                            } else if (!val && isFocused) {
+                              ScaffoldMessenger.of(context).clearSnackBars();
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('One category must always stay in focus'),
+                                  duration: Duration(seconds: 2),
+                                  behavior: SnackBarBehavior.floating,
+                                ),
+                              );
+                            }
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (!hasSmsPerm) ...[
+                const SizedBox(width: 8),
+                ActionChip(
+                  avatar: const Icon(Icons.sms_outlined, size: 15),
+                  label: const Text('Enable SMS', style: TextStyle(fontSize: 11.5)),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () async {
+                    final granted = await ref.read(smsPermissionProvider.notifier).request();
+                    if (mounted && !granted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Allow SMS permission to auto-detect bank debits'),
+                        ),
+                      );
+                    }
+                  },
+                ),
+              ] else if (!hasNotifPerm) ...[
+                const SizedBox(width: 8),
+                ActionChip(
+                  avatar: const Icon(Icons.notifications_off_outlined, size: 15),
+                  label: const Text('Enable Alerts', style: TextStyle(fontSize: 11.5)),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () async {
+                    final granted =
+                        await ref.read(notificationPermissionProvider.notifier).request();
+                    if (mounted && !granted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Enable Notifications in App Settings for debit alerts'),
+                        ),
+                      );
+                    }
+                  },
+                ),
+              ],
+            ],
+          ),
+          if (pendingDebits.length == 1)
+            Container(
+              margin: const EdgeInsets.only(top: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: Colors.amber.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.amber.withValues(alpha: 0.45)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.notifications_active_outlined, size: 16, color: Colors.amber),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '₹${pendingDebits.first.amount % 1 == 0 ? pendingDebits.first.amount.toInt() : pendingDebits.first.amount.toStringAsFixed(2)} debited',
+                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      minimumSize: const Size(0, 28),
+                    ),
+                    onPressed: () =>
+                        showQuickSaveDebitDialog(context, ref, pendingDebits.first),
+                    child: const Text('Save', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                  ),
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      minimumSize: const Size(0, 28),
+                    ),
+                    onPressed: () async {
+                      final confirm = await confirmDiscardDebitDialog(context);
+                      if (confirm) {
+                        await SmsDebitService.removePendingDebit(
+                            ref, pendingDebits.first.id);
+                      }
+                    },
+                    child: const Text('Cancel', style: TextStyle(fontSize: 12, color: Colors.redAccent)),
+                  ),
+                ],
+              ),
+            )
+          else if (pendingDebits.length > 1)
+            InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: () => _showPendingDebitsSheet(context),
+              child: Container(
+                margin: const EdgeInsets.only(top: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                decoration: BoxDecoration(
+                  color: Colors.amber.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.amber.withValues(alpha: 0.45)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.notifications_active_outlined, size: 16, color: Colors.amber),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '${pendingDebits.length} pending bank debits — Tap to open',
+                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    const Icon(Icons.chevron_right, size: 18),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  void _showPendingDebitsSheet(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) => Consumer(
+        builder: (ctx, sheetRef, _) {
+          final items = sheetRef.watch(pendingDebitsProvider);
+          if (items.isEmpty) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (Navigator.canPop(sheetCtx)) Navigator.pop(sheetCtx);
+            });
+            return const SizedBox.shrink();
+          }
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.notifications_active_outlined, color: Colors.amber),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Pending Bank Debits (${items.length})',
+                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close),
+                        onPressed: () => Navigator.pop(sheetCtx),
+                      ),
+                    ],
+                  ),
+                  const Divider(height: 1),
+                  const SizedBox(height: 8),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: MediaQuery.sizeOf(ctx).height * 0.55,
+                    ),
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: items.length,
+                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      itemBuilder: (_, i) {
+                        final d = items[i];
+                        final amt = d.amount % 1 == 0
+                            ? d.amount.toInt().toString()
+                            : d.amount.toStringAsFixed(2);
+                        final dt = DateFormat('d MMM, h:mm a').format(
+                          DateTime.fromMillisecondsSinceEpoch(d.timestamp),
+                        );
+                        return ListTile(
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                          title: Text(
+                            '₹$amt debited',
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14.5),
+                          ),
+                          subtitle: Text(
+                            d.hint != null && d.hint!.isNotEmpty ? '$dt · ${d.hint}' : dt,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              TextButton(
+                                onPressed: () =>
+                                    showQuickSaveDebitDialog(sheetCtx, sheetRef, d),
+                                child: const Text('Save', style: TextStyle(fontWeight: FontWeight.bold)),
+                              ),
+                              TextButton(
+                                onPressed: () async {
+                                  final confirm = await confirmDiscardDebitDialog(sheetCtx);
+                                  if (confirm) {
+                                    await SmsDebitService.removePendingDebit(sheetRef, d.id);
+                                  }
+                                },
+                                child: const Text('Cancel', style: TextStyle(color: Colors.redAccent)),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 

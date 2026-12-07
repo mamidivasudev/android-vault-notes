@@ -105,6 +105,9 @@ class _ExpensesViewState extends ConsumerState<ExpensesView> {
           compact: true,
           categories: fullCategories,
           selectedCategory: currentSelectedCat,
+          focusedCategory: ref.watch(focusedExpenseCategoryProvider),
+          onFocusChanged: (cat) =>
+              ref.read(focusedExpenseCategoryProvider.notifier).setFocus(cat),
           onSelected: (cat) => ref.read(selectedExpenseCategoryProvider.notifier).state = cat,
           onLongPress: (cat) => showExpenseCategoryOptions(context, ref, cat),
           onAddPressed: () => addExpenseCategory(context, ref),
@@ -127,7 +130,7 @@ class _ExpensesViewState extends ConsumerState<ExpensesView> {
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(minWidth: 30, minHeight: 34),
               tooltip: 'Options',
-              onSelected: (val) {
+              onSelected: (val) async {
                 final filtered = currentSelectedCat == 'All'
                     ? allExpenses
                     : allExpenses.where((e) => e.category == currentSelectedCat).toList();
@@ -188,124 +191,58 @@ class _ExpensesViewState extends ConsumerState<ExpensesView> {
   }
 
   Widget _buildFocusAndSmsBar(String currentSelectedCat) {
-    final focusedCat = ref.watch(focusedExpenseCategoryProvider);
-    final isFocused = focusedCat == currentSelectedCat;
     final hasSmsPerm = ref.watch(smsPermissionProvider);
     final hasNotifPerm = ref.watch(notificationPermissionProvider);
     final pendingDebits = ref.watch(pendingDebitsProvider);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    if (hasSmsPerm && hasNotifPerm && pendingDebits.isEmpty) {
+      return const SizedBox.shrink();
+    }
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 2),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: isFocused
-                        ? const Color(0xFF10B981).withValues(alpha: 0.12)
-                        : (isDark ? const Color(0xFF0F172A) : Colors.grey.shade100),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: isFocused
-                          ? const Color(0xFF10B981).withValues(alpha: 0.5)
-                          : (isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0)),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        isFocused ? Icons.gps_fixed : Icons.gps_not_fixed,
-                        size: 15,
-                        color: isFocused ? const Color(0xFF10B981) : Colors.grey,
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          isFocused
-                              ? 'Set Focus: ON ($currentSelectedCat)'
-                              : 'Set Focus (Active: ${focusedCat.isEmpty ? 'None' : focusedCat})',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: isFocused ? FontWeight.w700 : FontWeight.w500,
-                            color: isFocused
-                                ? const Color(0xFF10B981)
-                                : (isDark ? Colors.white70 : Colors.black87),
+          if (!hasSmsPerm || !hasNotifPerm)
+            Row(
+              children: [
+                if (!hasSmsPerm)
+                  ActionChip(
+                    avatar: const Icon(Icons.sms_outlined, size: 15),
+                    label: const Text('Enable SMS', style: TextStyle(fontSize: 11.5)),
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () async {
+                      final granted = await ref.read(smsPermissionProvider.notifier).request();
+                      if (mounted && !granted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Allow SMS permission to auto-detect bank debits'),
                           ),
-                        ),
-                      ),
-                      Transform.scale(
-                        scale: 0.78,
-                        child: Switch(
-                          value: isFocused,
-                          activeThumbColor: const Color(0xFF10B981),
-                          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          onChanged: (val) {
-                            if (val && currentSelectedCat.isNotEmpty) {
-                              ref
-                                  .read(focusedExpenseCategoryProvider.notifier)
-                                  .setFocus(currentSelectedCat);
-                            } else if (!val && isFocused) {
-                              ScaffoldMessenger.of(context).clearSnackBars();
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('One category must always stay in focus'),
-                                  duration: Duration(seconds: 2),
-                                  behavior: SnackBarBehavior.floating,
-                                ),
-                              );
-                            }
-                          },
-                        ),
-                      ),
-                    ],
+                        );
+                      }
+                    },
                   ),
-                ),
-              ),
-              if (!hasSmsPerm) ...[
-                const SizedBox(width: 8),
-                ActionChip(
-                  avatar: const Icon(Icons.sms_outlined, size: 15),
-                  label: const Text('Enable SMS', style: TextStyle(fontSize: 11.5)),
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () async {
-                    final granted = await ref.read(smsPermissionProvider.notifier).request();
-                    if (mounted && !granted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Allow SMS permission to auto-detect bank debits'),
-                        ),
-                      );
-                    }
-                  },
-                ),
-              ] else if (!hasNotifPerm) ...[
-                const SizedBox(width: 8),
-                ActionChip(
-                  avatar: const Icon(Icons.notifications_off_outlined, size: 15),
-                  label: const Text('Enable Alerts', style: TextStyle(fontSize: 11.5)),
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () async {
-                    final granted =
-                        await ref.read(notificationPermissionProvider.notifier).request();
-                    if (mounted && !granted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Enable Notifications in App Settings for debit alerts'),
-                        ),
-                      );
-                    }
-                  },
-                ),
+                if (!hasSmsPerm && !hasNotifPerm) const SizedBox(width: 8),
+                if (!hasNotifPerm)
+                  ActionChip(
+                    avatar: const Icon(Icons.notifications_off_outlined, size: 15),
+                    label: const Text('Enable Alerts', style: TextStyle(fontSize: 11.5)),
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () async {
+                      final granted =
+                          await ref.read(notificationPermissionProvider.notifier).request();
+                      if (mounted && !granted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Enable Notifications in App Settings for debit alerts'),
+                          ),
+                        );
+                      }
+                    },
+                  ),
               ],
-            ],
-          ),
+            ),
           if (pendingDebits.length == 1)
             Container(
               margin: const EdgeInsets.only(top: 6),

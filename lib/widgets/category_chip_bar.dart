@@ -22,6 +22,8 @@ class CategoryChipBar extends StatelessWidget {
   /// Shorter bar, smaller text and tighter icons (used by Expenses).
   final bool compact;
   final bool showFavoriteButton;
+  final String? focusedCategory;
+  final ValueChanged<String>? onFocusChanged;
 
   const CategoryChipBar({
     super.key,
@@ -43,6 +45,8 @@ class CategoryChipBar extends StatelessWidget {
     this.trailingActions,
     this.compact = false,
     this.showFavoriteButton = true,
+    this.focusedCategory,
+    this.onFocusChanged,
   });
 
   void _showAllCategories(BuildContext context) {
@@ -51,11 +55,15 @@ class CategoryChipBar extends StatelessWidget {
     final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
     final borderColor = isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
 
+    String? localFocused = focusedCategory;
+    final hasFocusSupport = onFocusChanged != null;
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => Container(
+      builder: (context) => StatefulBuilder(
+        builder: (context, setSheetState) => Container(
         height: MediaQuery.of(context).size.height * 0.7,
         decoration: BoxDecoration(
           color: containerBg,
@@ -124,17 +132,18 @@ class CategoryChipBar extends StatelessWidget {
             Expanded(
               child: GridView.builder(
                 // Last row stays above the phone's nav buttons.
-                padding: EdgeInsets.fromLTRB(24, 24, 24, 24 + MediaQuery.viewPaddingOf(context).bottom),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                padding: EdgeInsets.fromLTRB(20, 18, 20, 24 + MediaQuery.viewPaddingOf(context).bottom),
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 2,
-                  childAspectRatio: 2.2,
-                  crossAxisSpacing: 16,
-                  mainAxisSpacing: 16,
+                  childAspectRatio: hasFocusSupport ? 2.05 : 2.2,
+                  crossAxisSpacing: 12,
+                  mainAxisSpacing: 12,
                 ),
                 itemCount: categories.length,
                 itemBuilder: (context, index) {
                   final cat = categories[index];
                   final isSelected = cat == selectedCategory;
+                  final isFocused = cat == localFocused;
                   return InkWell(
                     onTap: () {
                       onSelected(cat);
@@ -144,12 +153,15 @@ class CategoryChipBar extends StatelessWidget {
                       Navigator.pop(context); // Close bottom sheet first
                       onLongPress!(cat);
                     } : null,
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(14),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: hasFocusSupport ? 8 : 0,
+                      ),
                       decoration: BoxDecoration(
                         color: isSelected ? Theme.of(context).colorScheme.primary : cardBg,
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(14),
                         border: Border.all(
                           color: isSelected ? Theme.of(context).colorScheme.primary : borderColor,
                           width: 1.5,
@@ -162,18 +174,117 @@ class CategoryChipBar extends StatelessWidget {
                           )
                         ] : null,
                       ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        cat,
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: isSelected ? Colors.white : (isDark ? Colors.white70 : Colors.black87),
-                          fontSize: 14,
-                          fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                        ),
-                      ),
+                      alignment: hasFocusSupport ? Alignment.centerLeft : Alignment.center,
+                      child: hasFocusSupport
+                          ? Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(
+                                  child: Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: Text(
+                                      cat,
+                                      textAlign: TextAlign.left,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: isSelected ? Colors.white : (isDark ? Colors.white : Colors.black87),
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700,
+                                        height: 1.15,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: () {
+                                    if (!isFocused) {
+                                      setSheetState(() => localFocused = cat);
+                                      onFocusChanged!(cat);
+                                    } else {
+                                      ScaffoldMessenger.of(context).clearSnackBars();
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        const SnackBar(
+                                          content: Text('One category must always stay in focus'),
+                                          duration: Duration(seconds: 2),
+                                          behavior: SnackBarBehavior.floating,
+                                        ),
+                                      );
+                                    }
+                                  },
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(top: 4, bottom: 2),
+                                    child: Row(
+                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(
+                                              isFocused ? Icons.gps_fixed : Icons.gps_not_fixed,
+                                              size: 12,
+                                              color: isFocused
+                                                  ? (isSelected ? Colors.greenAccent : const Color(0xFF10B981))
+                                                  : (isSelected ? Colors.white70 : Colors.grey),
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Text(
+                                              'Focus',
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: isFocused ? FontWeight.w700 : FontWeight.w500,
+                                                color: isFocused
+                                                    ? (isSelected ? Colors.greenAccent : const Color(0xFF10B981))
+                                                    : (isSelected ? Colors.white70 : Colors.grey),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        AnimatedContainer(
+                                          duration: const Duration(milliseconds: 180),
+                                          width: 34,
+                                          height: 18,
+                                          padding: const EdgeInsets.all(2),
+                                          decoration: BoxDecoration(
+                                            borderRadius: BorderRadius.circular(10),
+                                            color: isFocused
+                                                ? const Color(0xFF10B981)
+                                                : (isSelected
+                                                    ? Colors.white24
+                                                    : (isDark ? Colors.white24 : Colors.grey.shade300)),
+                                          ),
+                                          child: AnimatedAlign(
+                                            duration: const Duration(milliseconds: 180),
+                                            alignment: isFocused ? Alignment.centerRight : Alignment.centerLeft,
+                                            child: Container(
+                                              width: 14,
+                                              height: 14,
+                                              decoration: const BoxDecoration(
+                                                shape: BoxShape.circle,
+                                                color: Colors.white,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            )
+                          : Text(
+                              cat,
+                              textAlign: TextAlign.center,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: isSelected ? Colors.white : (isDark ? Colors.white70 : Colors.black87),
+                                fontSize: 14,
+                                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                              ),
+                            ),
                     ),
                   );
                 },
@@ -181,6 +292,7 @@ class CategoryChipBar extends StatelessWidget {
             ),
           ],
         ),
+      ),
       ),
     );
   }

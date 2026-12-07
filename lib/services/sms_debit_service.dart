@@ -305,19 +305,30 @@ Future<void> showQuickSaveDebitDialog(
 
   await showDialog<void>(
     context: context,
-    barrierDismissible: false,
+    barrierDismissible: true,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setDialogState) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        titlePadding: const EdgeInsets.fromLTRB(20, 14, 12, 6),
         title: Row(
           children: [
-            const Icon(Icons.account_balance_wallet, color: Color(0xFFEF4444)),
+            const Icon(Icons.account_balance_wallet, color: Color(0xFFEF4444), size: 20),
             const SizedBox(width: 8),
             const Expanded(
               child: Text(
                 'Bank Debit Detected',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
               ),
+            ),
+            const SizedBox(width: 8),
+            IconButton(
+              icon: const Icon(Icons.close, size: 20),
+              tooltip: 'Close (keep pending)',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+              onPressed: () => Navigator.pop(ctx),
             ),
           ],
         ),
@@ -364,7 +375,6 @@ Future<void> showQuickSaveDebitDialog(
                   textCapitalization: TextCapitalization.sentences,
                   decoration: const InputDecoration(
                     labelText: 'Description',
-                    hintText: 'e.g. Tea, Petrol, Groceries',
                     border: OutlineInputBorder(),
                     isDense: true,
                   ),

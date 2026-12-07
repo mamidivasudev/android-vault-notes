@@ -199,7 +199,7 @@ object SmsDebitHelper {
         )
 
         val remoteInput = RemoteInput.Builder(KEY_REPLY_DESC)
-            .setLabel("Enter description (e.g. Tea, Petrol)")
+            .setLabel("Enter description to save")
             .build()
 
         val replyIntent = Intent(context, SmsDebitActionReceiver::class.java).apply {
@@ -216,9 +216,12 @@ object SmsDebitHelper {
 
         val saveAction = NotificationCompat.Action.Builder(
             android.R.drawable.ic_menu_save,
-            "Save with Desc",
+            "Save",
             replyPi
-        ).addRemoteInput(remoteInput).build()
+        )
+            .addRemoteInput(remoteInput)
+            .setAllowGeneratedReplies(false)
+            .build()
 
         val cancelIntent = Intent(context, SmsDebitActionReceiver::class.java).apply {
             action = ACTION_CANCEL
@@ -249,9 +252,9 @@ object SmsDebitHelper {
             .setContentTitle("₹$amtText debited")
             .setContentText(bodyText)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setAllowSystemGeneratedContextualActions(false)
             .setAutoCancel(false)
             .setContentIntent(contentPi)
 

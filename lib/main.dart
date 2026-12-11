@@ -49,6 +49,8 @@ import 'widgets/hide_on_scroll.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Fonts are bundled in assets/fonts, so nothing is downloaded.
+  GoogleFonts.config.allowRuntimeFetching = false;
   await NotificationService().init();
   await doc_storage.LocalStorageService.init();
   // Docs come back from the vault folder after a reinstall.

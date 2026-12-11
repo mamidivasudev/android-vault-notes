@@ -104,6 +104,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/icon/
+    - assets/fonts/
     - assets/indian_grocery_master_v2_multilingual_search.json
 
   # To add assets to your application, add an assets section, like this:

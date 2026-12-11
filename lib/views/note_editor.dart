@@ -846,7 +846,7 @@ class _NoteEditorState extends ConsumerState<NoteEditor> {
         maxChildSize: 0.92,
         expand: false,
         builder: (_, scrollCtrl) => Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+          padding: EdgeInsets.fromLTRB(16, 8, 16, 16 + MediaQuery.viewPaddingOf(ctx).bottom),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

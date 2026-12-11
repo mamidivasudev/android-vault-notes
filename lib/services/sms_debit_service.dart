@@ -477,11 +477,11 @@ Future<bool> confirmDiscardDebitDialog(BuildContext context) async {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(ctx, false),
-          child: const Text('No'),
+          child: const Text('Cancel'),
         ),
         TextButton(
           onPressed: () => Navigator.pop(ctx, true),
-          child: const Text('Yes', style: TextStyle(color: Colors.redAccent)),
+          child: const Text('Discard', style: TextStyle(color: Colors.redAccent)),
         ),
       ],
     ),

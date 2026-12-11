@@ -229,7 +229,7 @@ class _DocumentFormScreenState extends State<DocumentFormScreen> {
       context: context,
       backgroundColor: Colors.transparent,
       builder: (ctx) => Container(
-        padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
+        padding: EdgeInsets.fromLTRB(24, 8, 24, 32 + MediaQuery.viewPaddingOf(ctx).bottom),
         decoration: const BoxDecoration(
           color: AppColors.surface,
           borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
@@ -683,7 +683,7 @@ class _DocumentFormScreenState extends State<DocumentFormScreen> {
                       style: GoogleFonts.inter(color: AppColors.textMuted, fontSize: 12)),
                   const SizedBox(height: 3),
                   Text(
-                    date != null ? DateFormat('dd MMM yy').format(date) : 'Set',
+                    date != null ? DateFormat('dd MMM yy').format(date) : 'Not set',
                     style: GoogleFonts.inter(
                       color: date != null ? Colors.white : AppColors.textMuted,
                       fontSize: 13,

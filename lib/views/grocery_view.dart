@@ -382,8 +382,8 @@ class _GroceryViewState extends ConsumerState<GroceryView> {
         title: Text(title),
         content: Text(message),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('No')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Yes')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(title.startsWith('Mark') ? 'Mark bought' : title.startsWith('Shop') ? 'Move' : 'Clear')),
         ],
       ),
     );
@@ -863,7 +863,7 @@ class _GroceryViewState extends ConsumerState<GroceryView> {
               } else {
                 showTopToast(
                   context,
-                  price == null ? '✓ ${item.name} moved to Bought' : '✓ ${item.name} moved to Bought · ${groceryRupees(price)}',
+                  price == null ? '${item.name} moved to Bought' : '${item.name} moved to Bought · ${groceryRupees(price)}',
                   icon: Icons.check_circle,
                   color: _green,
                   actionLabel: 'UNDO',
@@ -1717,8 +1717,8 @@ class _SuggestionTile extends StatelessWidget {
                         title: const Text('Remove item?'),
                         content: Text('Remove ${item.name} from your list?'),
                         actions: [
-                          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('No')),
-                          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Yes')),
+                          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+                          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Remove')),
                         ],
                       ),
                     );
@@ -2090,8 +2090,8 @@ class _GroceryMasterListViewState extends ConsumerState<GroceryMasterListView> {
         title: Text(title),
         content: Text(message),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('No')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Yes')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(title.split(' ').first)),
         ],
       ),
     );

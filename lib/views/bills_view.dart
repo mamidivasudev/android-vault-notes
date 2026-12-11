@@ -169,8 +169,8 @@ class _BillsViewState extends ConsumerState<BillsView> {
                 title: const Text('Delete Loan'),
                 content: Text('Are you sure you want to delete ${loan.title}?'),
                 actions: [
-                  TextButton(onPressed: () => Navigator.pop(dctx, false), child: const Text('No')),
-                  TextButton(onPressed: () => Navigator.pop(dctx, true), child: const Text('Yes', style: TextStyle(color: Colors.red))),
+                  TextButton(onPressed: () => Navigator.pop(dctx, false), child: const Text('Cancel')),
+                  TextButton(onPressed: () => Navigator.pop(dctx, true), child: const Text('Delete', style: TextStyle(color: Colors.red))),
                 ],
               ),
             );
@@ -1259,8 +1259,8 @@ class _BillsViewState extends ConsumerState<BillsView> {
                                                                 title: const Text('Delete Entry'),
                                                                 content: const Text('Are you sure you want to remove this entry?'),
                                                                 actions: [
-                                                                  TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('No')),
-                                                                  TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Yes', style: TextStyle(color: Colors.red))),
+                                                                  TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+                                                                  TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Delete', style: TextStyle(color: Colors.red))),
                                                                 ],
                                                               ),
                                                             );
@@ -1320,8 +1320,8 @@ class _BillsViewState extends ConsumerState<BillsView> {
                                                                 title: const Text('Delete Entry'),
                                                                 content: const Text('Are you sure you want to remove this entry?'),
                                                                 actions: [
-                                                                  TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('No')),
-                                                                  TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Yes', style: TextStyle(color: Colors.red))),
+                                                                  TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+                                                                  TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Delete', style: TextStyle(color: Colors.red))),
                                                                 ],
                                                               ),
                                                             );
@@ -1758,7 +1758,7 @@ class _BillsViewState extends ConsumerState<BillsView> {
               ),
               // Long press hint
               Padding(
-                padding: const EdgeInsets.only(bottom: 16, top: 4),
+                padding: EdgeInsets.only(bottom: 16 + MediaQuery.viewPaddingOf(ctx).bottom, top: 4),
                 child: Text(
                   'Tap a month to see details · use the edit button to change values',
                   style: TextStyle(
@@ -2471,6 +2471,11 @@ class _BillsViewState extends ConsumerState<BillsView> {
     return Column(
       children: [
         Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(DateFormat('MMMM yyyy').format(now),
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+        ),
+        Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
@@ -2580,7 +2585,7 @@ class _BillsViewState extends ConsumerState<BillsView> {
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (ctx) => Container(
-        padding: const EdgeInsets.all(20),
+        padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + MediaQuery.viewPaddingOf(ctx).bottom),
         decoration: BoxDecoration(
           color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
           borderRadius:

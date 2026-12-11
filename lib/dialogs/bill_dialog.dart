@@ -117,7 +117,7 @@ class _BillDialogState extends ConsumerState<BillDialog> {
                 textInputAction: TextInputAction.done,
                 onSubmitted: (_) => FocusScope.of(context).unfocus(),
                 decoration: InputDecoration(
-                  labelText: 'Amount (Optional)',
+                  labelText: _type == 'Loan' ? 'Loan Left (Optional)' : 'Amount (Optional)',
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                   prefixIcon: const Icon(Icons.currency_rupee, size: 16),
                   isDense: true,
@@ -164,7 +164,7 @@ class _BillDialogState extends ConsumerState<BillDialog> {
                   controller: _totalLoanAmountController,
                   textInputAction: TextInputAction.next,
                   decoration: InputDecoration(
-                    labelText: 'Total Loan Amount (Optional)',
+                    labelText: 'Loan Amount (Optional)',
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                     prefixIcon: const Icon(Icons.account_balance, size: 16),
                     isDense: true,
@@ -182,7 +182,7 @@ class _BillDialogState extends ConsumerState<BillDialog> {
                   controller: _emiAmountController,
                   textInputAction: TextInputAction.next,
                   decoration: InputDecoration(
-                    labelText: 'EMI Amount / Month (Optional)',
+                    labelText: 'Monthly EMI (Optional)',
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                     prefixIcon: const Icon(Icons.currency_rupee, size: 16),
                     isDense: true,
@@ -205,7 +205,6 @@ class _BillDialogState extends ConsumerState<BillDialog> {
                         decoration: InputDecoration(
                           labelText: 'Total EMIs',
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                          prefixIcon: const Icon(Icons.date_range, size: 16),
                           isDense: true,
                           contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
                         ),
@@ -222,7 +221,6 @@ class _BillDialogState extends ConsumerState<BillDialog> {
                         decoration: InputDecoration(
                           labelText: 'Paid EMIs',
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                          prefixIcon: const Icon(Icons.check_circle_outline, size: 16),
                           isDense: true,
                           contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
                         ),

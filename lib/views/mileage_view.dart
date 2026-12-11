@@ -114,11 +114,11 @@ class _MileageViewState extends ConsumerState<MileageView> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('No'),
+            child: const Text('Cancel'),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Yes', style: TextStyle(color: Colors.red)),
+            child: const Text('Delete', style: TextStyle(color: Colors.red)),
           ),
         ],
       ),
@@ -141,11 +141,11 @@ class _MileageViewState extends ConsumerState<MileageView> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('No'),
+            child: const Text('Cancel'),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Yes', style: TextStyle(color: Colors.red)),
+            child: const Text('Delete', style: TextStyle(color: Colors.red)),
           ),
         ],
       ),
@@ -207,7 +207,7 @@ class _MileageViewState extends ConsumerState<MileageView> {
       for (final entry in fuel.reversed) {
         buffer.writeln('Date: ${DateFormat('d MMM yyyy').format(_parseDate(entry.date))}');
         buffer.writeln('Odometer: ${entry.hasOdometer ? '${entry.odometer.toStringAsFixed(1)} km' : 'Not recorded'}');
-        buffer.writeln('Amount Paid: ${entry.rupees.toStringAsFixed(0)} rs');
+        buffer.writeln('Amount Paid: ₹${entry.rupees.toStringAsFixed(0)}');
         if (entry.liters != null) buffer.writeln('Liters: ${entry.liters!.toStringAsFixed(2)} L');
         buffer.writeln('Refill Type: ${entry.isFullTank == false ? 'Partial' : 'Full Tank'}');
         if (entry.tripA != null) buffer.writeln('Trip A: ${entry.tripA!.toStringAsFixed(1)} km');
@@ -224,7 +224,7 @@ class _MileageViewState extends ConsumerState<MileageView> {
       for (final entry in service.reversed) {
         buffer.writeln('Date: ${DateFormat('d MMM yyyy').format(_parseDate(entry.date))}');
         buffer.writeln('Odometer: ${entry.odometer.toStringAsFixed(0)} km');
-        buffer.writeln('Cost: ${entry.cost.toStringAsFixed(0)} rs');
+        buffer.writeln('Cost: ₹${entry.cost.toStringAsFixed(0)}');
         if (entry.comments != null && entry.comments!.isNotEmpty) buffer.writeln('Comments: ${entry.comments}');
         buffer.writeln();
       }
@@ -232,7 +232,7 @@ class _MileageViewState extends ConsumerState<MileageView> {
     
     if (fuel.isNotEmpty) {
       buffer.writeln('\nTotal Distance: ${_totalKm(fuel).toStringAsFixed(0)} km');
-      buffer.writeln('Total Cost: ${_totalCost(fuel).toStringAsFixed(0)} rs');
+      buffer.writeln('Total Cost: ₹${_totalCost(fuel).toStringAsFixed(0)}');
       final latest = latestMileage(fuel);
       if (latest != null) {
         buffer.writeln('Latest Mileage: ${latest.toStringAsFixed(1)} km/l');
@@ -413,7 +413,7 @@ class _MileageViewState extends ConsumerState<MileageView> {
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('${s.cost.toStringAsFixed(0)} rs', style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white, fontSize: 14)),
+              Text('₹${s.cost.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white, fontSize: 14)),
               IconButton(
                 icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
                 onPressed: () => _confirmAndDeleteService(s),
@@ -530,9 +530,10 @@ class _MileageViewState extends ConsumerState<MileageView> {
       return Container(
         margin: const EdgeInsets.only(left: 16, right: 16, top: 16),
         padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: Colors.orange.shade50, borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.orange.shade200)),
+        // Tinted, not a solid light box: it has to sit on a dark screen too.
+        decoration: BoxDecoration(color: Colors.orange.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.orange.withValues(alpha: 0.5))),
         child: const Text('Set Last & Next Service Odometer in Service Details to enable Reminders.',
-            style: TextStyle(color: Colors.deepOrange, fontWeight: FontWeight.bold)),
+            style: TextStyle(color: Colors.orange, fontWeight: FontWeight.bold)),
       );
     }
     
@@ -691,7 +692,7 @@ class _MileageViewState extends ConsumerState<MileageView> {
                     children: [
                       Expanded(
                         child: _statCard(
-                          'Total Kms',
+                          'Odometer',
                           '${_currentOdometer(entries).toStringAsFixed(0)} km',
                           Colors.teal,
                         ),
@@ -700,7 +701,7 @@ class _MileageViewState extends ConsumerState<MileageView> {
                       Expanded(
                         child: _statCard(
                           'Total Cost',
-                          '${_totalCost(entries).toStringAsFixed(0)} rs',
+                          '₹${_totalCost(entries).toStringAsFixed(0)}',
                           Colors.amber,
                         ),
                       ),
@@ -712,7 +713,7 @@ class _MileageViewState extends ConsumerState<MileageView> {
                     children: [
                       Expanded(
                         child: _statCard(
-                          'Latest Mil.',
+                          'Latest Mileage',
                           latest != null
                               ? '${latest.toStringAsFixed(1)} km/l'
                               : 'N/A',
@@ -722,7 +723,7 @@ class _MileageViewState extends ConsumerState<MileageView> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: _statCard(
-                          'Avg Mil.',
+                          'Average Mileage',
                           mileage != null
                               ? '${mileage.toStringAsFixed(1)} km/l'
                               : 'N/A',
@@ -890,7 +891,7 @@ class _MonthSection extends StatelessWidget {
       ),
       child: ExpansionTile(
         title: Text(month, style: const TextStyle(color: Colors.teal, fontWeight: FontWeight.bold)),
-        subtitle: Text('$totalKm entr${totalKm == 1 ? 'y' : 'ies'} · ${totalRupees.toStringAsFixed(0)} rs', style: const TextStyle(color: Colors.white70)),
+        subtitle: Text('$totalKm entr${totalKm == 1 ? 'y' : 'ies'} · ₹${totalRupees.toStringAsFixed(0)}', style: const TextStyle(color: Colors.white70)),
         children: [
           for (int i = 0; i < entries.length; i++) ...[
             if (i > 0)
@@ -959,7 +960,7 @@ class _MonthSection extends StatelessWidget {
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text('${entries[i].rupees.toStringAsFixed(0)} rs', style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white, fontSize: 13)),
+                  Text('₹${entries[i].rupees.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white, fontSize: 13)),
                   IconButton(
                     icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
                     onPressed: () => onDelete(entries[i]),
@@ -1219,11 +1220,11 @@ class _AddEntrySheetState extends State<AddEntrySheet> {
                             actions: [
                               TextButton(
                                 onPressed: () => Navigator.pop(ctx, false),
-                                child: const Text('No'),
+                                child: const Text('Cancel'),
                               ),
                               TextButton(
                                 onPressed: () => Navigator.pop(ctx, true),
-                                child: const Text('Yes', style: TextStyle(color: Colors.deepPurple)),
+                                child: const Text('Update', style: TextStyle(color: Colors.deepPurple)),
                               ),
                             ],
                           ),

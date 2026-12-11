@@ -62,7 +62,7 @@ class CategoryChipBar extends StatelessWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => StatefulBuilder(
+      builder: (sheetContext) => StatefulBuilder(
         builder: (context, setSheetState) => Container(
         height: MediaQuery.of(context).size.height * 0.7,
         decoration: BoxDecoration(
@@ -108,7 +108,7 @@ class CategoryChipBar extends StatelessWidget {
                         icon: const Icon(Icons.add_rounded, size: 20),
                         label: const Text('Add category', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
                         onPressed: () {
-                          Navigator.pop(context);
+                          Navigator.pop(sheetContext);
                           onAddPressed();
                         },
                       ),
@@ -120,7 +120,7 @@ class CategoryChipBar extends StatelessWidget {
                         ),
                         child: IconButton(
                           icon: const Icon(Icons.close, size: 20),
-                          onPressed: () => Navigator.pop(context),
+                          onPressed: () => Navigator.pop(sheetContext),
                         ),
                       ),
                     ],
@@ -147,10 +147,10 @@ class CategoryChipBar extends StatelessWidget {
                   return InkWell(
                     onTap: () {
                       onSelected(cat);
-                      Navigator.pop(context);
+                      Navigator.pop(sheetContext);
                     },
                     onLongPress: onLongPress != null ? () {
-                      Navigator.pop(context); // Close bottom sheet first
+                      Navigator.pop(sheetContext); // Close bottom sheet first
                       onLongPress!(cat);
                     } : null,
                     borderRadius: BorderRadius.circular(14),

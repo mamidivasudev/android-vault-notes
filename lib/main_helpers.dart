@@ -855,7 +855,7 @@ Future<void> exportNote(BuildContext context, Note note, {required bool asPdf}) 
 void showExpenseOptions(BuildContext context, WidgetRef ref, Expense exp) {
   showModalBottomSheet(
     context: context,
-    builder: (context) => SafeArea(
+    builder: (sheetContext) => SafeArea(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -866,12 +866,12 @@ void showExpenseOptions(BuildContext context, WidgetRef ref, Expense exp) {
               if (exp.isLocked) {
                 verifyPasscode(context, ref, onSuccess: () {
                   ref.read(expensesProvider.notifier).toggleLock(exp.id);
-                  Navigator.pop(context);
+                  Navigator.pop(sheetContext);
                   ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Expense Unlocked')));
                 });
               } else {
                 ref.read(expensesProvider.notifier).toggleLock(exp.id);
-                Navigator.pop(context);
+                Navigator.pop(sheetContext);
                 ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Expense Locked')));
               }
             },
@@ -882,7 +882,7 @@ void showExpenseOptions(BuildContext context, WidgetRef ref, Expense exp) {
               title: Text(exp.isPinned ? 'Unpin' : 'Pin'),
               onTap: () {
                 ref.read(expensesProvider.notifier).togglePin(exp.id);
-                Navigator.pop(context);
+                Navigator.pop(sheetContext);
                 ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(exp.isPinned ? 'Expense Unpinned' : 'Expense Pinned')));
               },
             ),
@@ -891,7 +891,7 @@ void showExpenseOptions(BuildContext context, WidgetRef ref, Expense exp) {
               title: Text(exp.isFavorite ? 'Remove from Favorites' : 'Add to Favorites'),
               onTap: () {
                 ref.read(expensesProvider.notifier).toggleFavorite(exp.id);
-                Navigator.pop(context);
+                Navigator.pop(sheetContext);
                 ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(exp.isFavorite ? 'Removed from Favorites' : 'Added to Favorites')));
               },
             ),
@@ -899,7 +899,7 @@ void showExpenseOptions(BuildContext context, WidgetRef ref, Expense exp) {
               leading: const Icon(Icons.edit, color: Color(0xFF1D63D2)),
               title: const Text('Edit'),
               onTap: () {
-                Navigator.pop(context);
+                Navigator.pop(sheetContext);
                 showDialog(context: context, useRootNavigator: true, builder: (context) => ExpenseDialog(expense: exp));
               },
             ),
@@ -908,7 +908,7 @@ void showExpenseOptions(BuildContext context, WidgetRef ref, Expense exp) {
               title: const Text('Copy'),
               onTap: () {
                 Clipboard.setData(ClipboardData(text: '${exp.title}: ₹${exp.amount}'));
-                Navigator.pop(context);
+                Navigator.pop(sheetContext);
                 ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Copied to clipboard')));
               },
             ),
@@ -917,14 +917,14 @@ void showExpenseOptions(BuildContext context, WidgetRef ref, Expense exp) {
               title: const Text('Share'),
               onTap: () {
                 Share.share('${exp.title}: ₹${exp.amount}');
-                Navigator.pop(context);
+                Navigator.pop(sheetContext);
               },
             ),
             ListTile(
               leading: const Icon(Icons.move_to_inbox, color: Color(0xFF1D63D2)),
               title: const Text('Move to Category'),
               onTap: () {
-                Navigator.pop(context);
+                Navigator.pop(sheetContext);
                 _moveExpenseDialog(context, ref, exp);
               },
             ),
@@ -932,7 +932,7 @@ void showExpenseOptions(BuildContext context, WidgetRef ref, Expense exp) {
               leading: const Icon(Icons.delete, color: Colors.red),
               title: const Text('Delete', style: TextStyle(color: Colors.red)),
               onTap: () {
-                Navigator.pop(context);
+                Navigator.pop(sheetContext);
                 showDialog(
                   context: context,
                   builder: (context) => AlertDialog(
@@ -1014,7 +1014,7 @@ void createNewLink(BuildContext context, WidgetRef ref) {
 void showCategoryOptions(BuildContext context, WidgetRef ref, String category) {
   showModalBottomSheet(
     context: context,
-    builder: (context) => SafeArea(
+    builder: (sheetContext) => SafeArea(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -1022,7 +1022,7 @@ void showCategoryOptions(BuildContext context, WidgetRef ref, String category) {
             leading: const Icon(Icons.edit),
             title: const Text('Rename Category'),
             onTap: () {
-              Navigator.pop(context);
+              Navigator.pop(sheetContext);
               _renameCategoryManual(context, ref, category);
             },
           ),
@@ -1030,7 +1030,7 @@ void showCategoryOptions(BuildContext context, WidgetRef ref, String category) {
             leading: const Icon(Icons.delete_outline, color: Colors.red),
             title: const Text('Delete', style: TextStyle(color: Colors.red)),
             onTap: () {
-              Navigator.pop(context);
+              Navigator.pop(sheetContext);
               _confirmDeleteCategory(context, ref, category);
             },
           ),
@@ -1092,7 +1092,7 @@ void _confirmDeleteCategory(BuildContext context, WidgetRef ref, String category
 void showLinkCategoryOptions(BuildContext context, WidgetRef ref, String category) {
   showModalBottomSheet(
     context: context,
-    builder: (context) => SafeArea(
+    builder: (sheetContext) => SafeArea(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -1100,7 +1100,7 @@ void showLinkCategoryOptions(BuildContext context, WidgetRef ref, String categor
             leading: const Icon(Icons.edit),
             title: const Text('Rename Category'),
             onTap: () {
-              Navigator.pop(context);
+              Navigator.pop(sheetContext);
               _renameLinkCategoryManual(context, ref, category);
             },
           ),
@@ -1108,7 +1108,7 @@ void showLinkCategoryOptions(BuildContext context, WidgetRef ref, String categor
             leading: const Icon(Icons.delete_outline, color: Colors.red),
             title: const Text('Delete', style: TextStyle(color: Colors.red)),
             onTap: () {
-              Navigator.pop(context);
+              Navigator.pop(sheetContext);
               _confirmDeleteLinkCategory(context, ref, category);
             },
           ),

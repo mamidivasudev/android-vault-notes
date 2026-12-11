@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -155,7 +156,7 @@ class _ExpensesViewState extends ConsumerState<ExpensesView> {
                 PopupMenuItem(value: 'breakdown', child: Text(_showBreakdown ? 'Hide Breakdown' : 'Show Breakdown', style: const TextStyle(fontSize: 13))),
                 const PopupMenuItem(value: 'sort', child: Text('Sort', style: TextStyle(fontSize: 13))),
                 PopupMenuItem(value: 'group', child: Text(ref.watch(showGroupedExpensesProvider) ? 'Show Flat List' : 'Group by Date', style: const TextStyle(fontSize: 13))),
-                const PopupMenuItem(value: 'test_debit', child: Text('Test Debit Alert', style: TextStyle(fontSize: 13))),
+                if (!kReleaseMode) const PopupMenuItem(value: 'test_debit', child: Text('Test Debit Alert', style: TextStyle(fontSize: 13))),
               ],
             ),
           ],

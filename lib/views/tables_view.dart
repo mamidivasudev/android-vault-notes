@@ -379,7 +379,7 @@ class _TableCard extends ConsumerWidget {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      builder: (context) => SafeArea(
+      builder: (sheetContext) => SafeArea(
         child: ConstrainedBox(
           constraints: BoxConstraints(
             maxHeight: MediaQuery.of(context).size.height * 0.75,
@@ -392,7 +392,7 @@ class _TableCard extends ConsumerWidget {
               leading: Icon(table.isLocked ? Icons.lock_open : Icons.lock, color: Colors.red),
               title: Text(table.isLocked ? 'Unlock Table' : 'Lock Table'),
               onTap: () {
-                Navigator.pop(context);
+                Navigator.pop(sheetContext);
                 if (table.isLocked) {
                   verifyPasscode(context, ref, onSuccess: () {
                     ref.read(tablesProvider.notifier).toggleLock(table.id);
@@ -407,7 +407,7 @@ class _TableCard extends ConsumerWidget {
                 leading: Icon(table.isPinned ? Icons.push_pin : Icons.push_pin_outlined, color: const Color(0xFF1D63D2)),
                 title: Text(table.isPinned ? 'Unpin' : 'Pin'),
                 onTap: () {
-                  Navigator.pop(context);
+                  Navigator.pop(sheetContext);
                   ref.read(tablesProvider.notifier).togglePin(table.id);
                 },
               ),
@@ -415,7 +415,7 @@ class _TableCard extends ConsumerWidget {
                 leading: Icon(table.isFavorite ? Icons.favorite : Icons.favorite_border, color: Colors.pink),
                 title: Text(table.isFavorite ? 'Remove from Favorites' : 'Add to Favorites'),
                 onTap: () {
-                  Navigator.pop(context);
+                  Navigator.pop(sheetContext);
                   ref.read(tablesProvider.notifier).toggleFavorite(table.id);
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(content: Text(table.isFavorite ? 'Removed from Favorites' : 'Added to Favorites')),
@@ -426,7 +426,7 @@ class _TableCard extends ConsumerWidget {
                 leading: const Icon(Icons.copy, color: Color(0xFF1D63D2)),
                 title: const Text('Copy Table'),
                 onTap: () {
-                  Navigator.pop(context);
+                  Navigator.pop(sheetContext);
                   ref.read(copiedTableProvider.notifier).state = table;
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(content: Text('Table copied. Open a new table and click Paste.')),
@@ -437,7 +437,7 @@ class _TableCard extends ConsumerWidget {
                 leading: const Icon(Icons.content_copy, color: Color(0xFF1D63D2)),
                 title: const Text('Copy Data'),
                 onTap: () {
-                  Navigator.pop(context);
+                  Navigator.pop(sheetContext);
                   _showCopyFormatDialog(context, table);
                 },
               ),
@@ -445,7 +445,7 @@ class _TableCard extends ConsumerWidget {
                 leading: const Icon(Icons.share, color: Color(0xFF1D63D2)),
                 title: const Text('Share'),
                 onTap: () {
-                  Navigator.pop(context);
+                  Navigator.pop(sheetContext);
                   final text = _tableToText(table);
                   Share.share(text);
                 },
@@ -454,7 +454,7 @@ class _TableCard extends ConsumerWidget {
                 leading: const Icon(Icons.picture_as_pdf_outlined, color: Color(0xFF1D63D2)),
                 title: const Text('Export to PDF'),
                 onTap: () {
-                  Navigator.pop(context);
+                  Navigator.pop(sheetContext);
                   exportTableToPDF(context, table);
                 },
               ),
@@ -462,7 +462,7 @@ class _TableCard extends ConsumerWidget {
                 leading: const Icon(Icons.table_view_outlined, color: Color(0xFF1D63D2)),
                 title: const Text('Export to Excel (XLSX)'),
                 onTap: () {
-                  Navigator.pop(context);
+                  Navigator.pop(sheetContext);
                   exportTableToExcel(context, table);
                 },
               ),
@@ -470,7 +470,7 @@ class _TableCard extends ConsumerWidget {
                 leading: const Icon(Icons.upload_rounded, color: Color(0xFF1D63D2)),
                 title: const Text('Export Excel (CSV)'),
                 onTap: () {
-                  Navigator.pop(context);
+                  Navigator.pop(sheetContext);
                   exportTableToCSV(context, table);
                 },
               ),
@@ -479,7 +479,7 @@ class _TableCard extends ConsumerWidget {
                 leading: const Icon(Icons.delete, color: Colors.red),
                 title: const Text('Delete Table', style: TextStyle(color: Colors.red)),
                 onTap: () {
-                  Navigator.pop(context);
+                  Navigator.pop(sheetContext);
                   _confirmDeleteTable(context, ref, table);
                 },
               ),

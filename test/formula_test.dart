@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vault_notes/dialogs/calculator_dialog.dart';
 import 'package:vault_notes/utils/formula_evaluator.dart';
 
 void main() {
@@ -43,6 +44,23 @@ void main() {
       ['=SUM(A1:A2)'],
     ];
     expect(FormulaEvaluator.evaluate(grid[1][0], grid), isNot('#ERROR'));
+  });
+
+  test('Negative numbers are grouped correctly and decimals are rounded', () {
+    String show(String v) => FormulaEvaluator.evaluate(v, const []);
+    expect(show('-12345'), equals('-12,345'));
+    expect(show('-1234567'), equals('-12,34,567'));
+    expect(show('1234567.5'), equals('12,34,567.5'));
+    expect(show('=0.7*3'), equals('2.1'));
+    expect(show('=2.999'), equals('3'));
+    expect(show('=0-0.001'), equals('0'));
+  });
+
+  test('Calculator keeps small results', () {
+    expect(formatCalculatorResult(5 / 1000), equals('0.005'));
+    expect(formatCalculatorResult(0.1 + 0.2), equals('0.3'));
+    expect(formatCalculatorResult(12), equals('12'));
+    expect(formatCalculatorResult(-10), equals('-10'));
   });
 
   test('Division by zero shows #DIV/0!', () {

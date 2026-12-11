@@ -465,11 +465,11 @@ class _JournalEditorState extends ConsumerState<_JournalEditor> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('No'),
+            child: const Text('Discard'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Yes'),
+            child: const Text('Save'),
           ),
         ],
       ),

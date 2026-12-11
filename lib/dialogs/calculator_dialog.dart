@@ -1,5 +1,13 @@
 import 'package:flutter/material.dart';
 
+/// Up to 8 decimal places with trailing zeros removed, so 5 ÷ 1000 stays 0.005.
+String formatCalculatorResult(double value) {
+  final s = value.toStringAsFixed(8);
+  if (!s.contains('.')) return s;
+  final trimmed = s.replaceAll(RegExp(r'0+$'), '').replaceAll(RegExp(r'\.$'), '');
+  return trimmed == '-0' ? '0' : trimmed;
+}
+
 class CalculatorDialog extends StatefulWidget {
   const CalculatorDialog({super.key});
 
@@ -73,9 +81,7 @@ class _CalculatorDialogState extends State<CalculatorDialog> {
     }
 
     setState(() {
-      _display = result.truncateToDouble() == result 
-          ? result.toInt().toString() 
-          : result.toStringAsFixed(2);
+      _display = formatCalculatorResult(result);
       _expression = '';
       _firstOperand = null;
       _operator = null;
@@ -95,7 +101,7 @@ class _CalculatorDialogState extends State<CalculatorDialog> {
 
   void _backspace() {
     setState(() {
-      if (_display.length > 1) {
+      if (_display.length > 1 && _display != 'Error' && !(_display.length == 2 && _display.startsWith('-'))) {
         _display = _display.substring(0, _display.length - 1);
       } else {
         _display = '0';

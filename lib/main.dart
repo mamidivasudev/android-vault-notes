@@ -606,8 +606,8 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
             title: const Text('Exit App?'),
             content: const Text('Do you want to exit My Notes?'),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('No')),
-              TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Yes')),
+              TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+              TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Exit')),
             ],
           ),
         );
@@ -852,11 +852,11 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
                               color: Colors.white.withOpacity(0.2),
                               borderRadius: BorderRadius.circular(8),
                             ),
-                            child: const Icon(Icons.link, color: Colors.white, size: 20),
+                            child: const Icon(Icons.sticky_note_2_outlined, color: Colors.white, size: 20),
                           ),
                           const SizedBox(width: 12),
                           Text(
-                            'Vault Notes',
+                            'My Notes',
                             style: GoogleFonts.lexend(
                               color: Colors.white,
                               fontSize: 22,
@@ -1453,7 +1453,7 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
                     });
                   },
                 ),
-                ListTile(
+                if (ref.watch(googleUserProvider).value != null) ListTile(
                   dense: true,
                   visualDensity: const VisualDensity(horizontal: 0, vertical: -4),
                   leading: const Icon(Icons.logout, color: Colors.redAccent, size: 22),
@@ -1789,7 +1789,7 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
         final currentSort = outerRef.watch(sortOrderProvider);
         final isDark = Theme.of(context).brightness == Brightness.dark;
         return Container(
-          padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+          padding: EdgeInsets.fromLTRB(16, 20, 16, 20 + MediaQuery.viewPaddingOf(sheetContext).bottom),
           decoration: BoxDecoration(
             color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
@@ -1928,7 +1928,7 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
         final currentFont = ref.watch(fontSizeProvider);
         final isDark = Theme.of(context).brightness == Brightness.dark;
         return Container(
-          padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+          padding: EdgeInsets.fromLTRB(16, 20, 16, 20 + MediaQuery.viewPaddingOf(context).bottom),
           decoration: BoxDecoration(
             color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
@@ -2542,8 +2542,8 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
         title: const Text('Mark all bought?'),
         content: Text('Move ${ids.length} selected item${ids.length == 1 ? '' : 's'} to Bought?'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('No')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Yes')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Mark bought')),
         ],
       ),
     );
@@ -2572,7 +2572,7 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
         title: const Text('Clear items?'),
         content: Text('Remove ${ids.length} selected item${ids.length == 1 ? '' : 's'}?'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('No')),
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
           TextButton(
             onPressed: () {
               Navigator.pop(context);
@@ -2580,7 +2580,7 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
               ref.read(selectedGroceryProvider.notifier).clear();
               ref.read(isSelectionModeProvider.notifier).setState(false);
             },
-            child: const Text('Yes', style: TextStyle(color: Colors.red)),
+            child: const Text('Clear', style: TextStyle(color: Colors.red)),
           ),
         ],
       ),
@@ -2654,11 +2654,12 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Delete Notes?'),
-        content: Text('Move ${selectedIds.length} notes to Recycle Bin?'),
+        content: Text('Move ${selectedIds.length} note${selectedIds.length == 1 ? '' : 's'} to Recycle Bin?'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
           TextButton(onPressed: () {
             ref.read(selectedNotesProvider.notifier).clear();
+            ref.read(isSelectionModeProvider.notifier).setState(false);
             Navigator.pop(context);
             deleteNotesWithUndo(this.context, ref, selectedIds, confirm: false);
           }, child: const Text('Delete', style: TextStyle(color: Colors.red))),
@@ -2673,14 +2674,15 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Delete Expenses?'),
-        content: Text('Move ${selectedIds.length} expenses to Recycle Bin?'),
+        content: Text('Move ${selectedIds.length} expense${selectedIds.length == 1 ? '' : 's'} to Recycle Bin?'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
           TextButton(onPressed: () {
             ref.read(expensesProvider.notifier).deleteExpenses(selectedIds);
             ref.read(selectedExpensesProvider.notifier).clear();
+            ref.read(isSelectionModeProvider.notifier).setState(false);
             Navigator.pop(context);
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${selectedIds.length} expenses moved to Recycle Bin')));
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${selectedIds.length} expense${selectedIds.length == 1 ? '' : 's'} moved to Recycle Bin')));
           }, child: const Text('Delete', style: TextStyle(color: Colors.red))),
         ],
       ),
@@ -2693,14 +2695,15 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Delete Links?'),
-        content: Text('Move ${selectedIds.length} links to Recycle Bin?'),
+        content: Text('Move ${selectedIds.length} link${selectedIds.length == 1 ? '' : 's'} to Recycle Bin?'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
           TextButton(onPressed: () {
             ref.read(linkItemsProvider.notifier).deleteLinks(selectedIds);
             ref.read(selectedLinksProvider.notifier).clear();
+            ref.read(isSelectionModeProvider.notifier).setState(false);
             Navigator.pop(context);
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${selectedIds.length} links moved to Recycle Bin')));
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${selectedIds.length} link${selectedIds.length == 1 ? '' : 's'} moved to Recycle Bin')));
           }, child: const Text('Delete', style: TextStyle(color: Colors.red))),
         ],
       ),
@@ -2714,12 +2717,13 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Delete Bills?'),
-        content: Text('Permanently delete ${selectedIds.length} bills and their reminders?'),
+        content: Text('Permanently delete ${selectedIds.length} bill${selectedIds.length == 1 ? ' and its' : 's and their'} reminders?'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
           TextButton(onPressed: () {
             final removed = ref.read(billsProvider).where((b) => selectedIds.contains(b.id)).toList();
             ref.read(selectedBillsProvider.notifier).clear();
+            ref.read(isSelectionModeProvider.notifier).setState(false);
             Navigator.pop(context);
             deleteBillsWithUndo(this.context, ref, removed, confirm: false);
           }, child: const Text('Delete', style: TextStyle(color: Colors.red))),
@@ -2734,14 +2738,15 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Move ${selectedIds.length} Notes'),
+        title: Text('Move ${selectedIds.length} Note${selectedIds.length == 1 ? '' : 's'}'),
         content: SizedBox(width: double.maxFinite, child: ListView.builder(shrinkWrap: true, itemCount: categories.length, itemBuilder: (context, index) {
           final cat = categories[index];
           return ListTile(title: Text(cat), leading: const Icon(Icons.folder_outlined), onTap: () {
             ref.read(notesProvider.notifier).moveNotes(selectedIds, cat);
             ref.read(selectedNotesProvider.notifier).clear();
+            ref.read(isSelectionModeProvider.notifier).setState(false);
             Navigator.pop(context);
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${selectedIds.length} notes moved to $cat')));
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${selectedIds.length} note${selectedIds.length == 1 ? '' : 's'} moved to $cat')));
           });
         })),
         actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel'))],
@@ -2755,14 +2760,15 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Move ${selectedIds.length} Expenses'),
+        title: Text('Move ${selectedIds.length} Expense${selectedIds.length == 1 ? '' : 's'}'),
         content: SizedBox(width: double.maxFinite, child: ListView.builder(shrinkWrap: true, itemCount: categories.length, itemBuilder: (context, index) {
           final cat = categories[index];
           return ListTile(title: Text(cat), leading: const Icon(Icons.account_balance_wallet_outlined), onTap: () {
             ref.read(expensesProvider.notifier).moveExpenses(selectedIds, cat);
             ref.read(selectedExpensesProvider.notifier).clear();
+            ref.read(isSelectionModeProvider.notifier).setState(false);
             Navigator.pop(context);
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${selectedIds.length} expenses moved to $cat')));
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${selectedIds.length} expense${selectedIds.length == 1 ? '' : 's'} moved to $cat')));
           });
         })),
         actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel'))],
@@ -2776,14 +2782,15 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Move ${selectedIds.length} Links'),
+        title: Text('Move ${selectedIds.length} Link${selectedIds.length == 1 ? '' : 's'}'),
         content: SizedBox(width: double.maxFinite, child: ListView.builder(shrinkWrap: true, itemCount: categories.length, itemBuilder: (context, index) {
           final cat = categories[index];
           return ListTile(title: Text(cat), leading: const Icon(Icons.link_outlined), onTap: () {
             ref.read(linkItemsProvider.notifier).moveLinks(selectedIds, cat);
             ref.read(selectedLinksProvider.notifier).clear();
+            ref.read(isSelectionModeProvider.notifier).setState(false);
             Navigator.pop(context);
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${selectedIds.length} links moved to $cat')));
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${selectedIds.length} link${selectedIds.length == 1 ? '' : 's'} moved to $cat')));
           });
         })),
         actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel'))],

@@ -256,6 +256,7 @@ class _ImportantDatesViewState extends ConsumerState<ImportantDatesView> {
 /// [draft] pre-fills a new date (from voice); it is still saved as new.
 Future<void> showDateEditor(BuildContext context, WidgetRef ref, ImportantDate? date, {ImportantDate? draft}) {
   return showModalBottomSheet(
+    useSafeArea: true,
     context: context,
     isScrollControlled: true,
     showDragHandle: true,

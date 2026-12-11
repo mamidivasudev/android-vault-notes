@@ -188,11 +188,14 @@ class _LinkDialogState extends ConsumerState<LinkDialog> {
     final url = _urlController.text.trim();
 
     if (title.isEmpty || url.isEmpty) {
+      FocusScope.of(context).unfocus();
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please fill all fields')));
       return;
     }
 
-    if (!url.contains('.') || (!url.startsWith('http') && !url.startsWith('www'))) {
+    // "example.com" is fine: https:// is added below.
+    if (!RegExp(r'^[^\s]+\.[^\s]+$').hasMatch(url)) {
+      FocusScope.of(context).unfocus(); // or the keyboard hides the message
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please enter a valid URL')));
       return;
     }
@@ -240,7 +243,7 @@ class _LinkDialogState extends ConsumerState<LinkDialog> {
           title: const Text('Update Link?'),
           content: const Text('Do you want to save the changes to this link?'),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('No')),
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
             TextButton(
               onPressed: () {
                 Navigator.pop(ctx);
@@ -248,7 +251,7 @@ class _LinkDialogState extends ConsumerState<LinkDialog> {
                 navigator.pop();
                 messenger.showSnackBar(const SnackBar(content: Text('Link Updated')));
               },
-              child: const Text('Yes'),
+              child: const Text('Update'),
             ),
           ],
         ),

@@ -78,37 +78,21 @@ class FormulaEvaluator {
     if (value.isNaN || value.isInfinite) return '#DIV/0!';
     // Exponent notation can't be grouped; show it as-is.
     if (value.abs() >= 1e21) return value.toString();
-    // Custom Indian formatting logic since standard en_IN locale can be inconsistent on some devices
-    String s = value.toString();
-    List<String> parts = s.split('.');
-    String integerPart = parts[0];
-    String decimalPart = parts.length > 1 ? parts[1] : '';
+    // Custom Indian formatting logic since standard en_IN locale can be inconsistent on some devices.
+    // Round to 2 places first (cutting digits off showed 0.7*3 as 2.09) and group
+    // the digits without the minus sign.
+    final parts = value.abs().toStringAsFixed(2).split('.');
+    final integerPart = parts[0];
+    final decimalPart = parts[1].replaceAll(RegExp(r'0+$'), '');
 
-    if (integerPart.length <= 3) {
-      s = integerPart;
-    } else {
-      String lastThree = integerPart.substring(integerPart.length - 3);
-      String other = integerPart.substring(0, integerPart.length - 3);
-      String result = '';
-      int count = 0;
-      for (int i = other.length - 1; i >= 0; i--) {
-        result = other[i] + result;
-        count++;
-        if (count == 2 && i != 0) {
-          result = ',$result';
-          count = 0;
-        }
-      }
-      s = '$result,$lastThree';
+    var s = integerPart;
+    if (integerPart.length > 3) {
+      final lastThree = integerPart.substring(integerPart.length - 3);
+      final other = integerPart.substring(0, integerPart.length - 3);
+      s = '${other.replaceAll(RegExp(r'\B(?=(\d{2})+$)'), ',')},$lastThree';
     }
-
-    if (decimalPart.isNotEmpty && decimalPart != '0' && decimalPart != '00') {
-      // Limit to 2 decimal places and remove trailing zeros
-      if (decimalPart.length > 2) decimalPart = decimalPart.substring(0, 2);
-      decimalPart = decimalPart.replaceAll(RegExp(r'0+$'), '');
-      if (decimalPart.isNotEmpty) s += '.$decimalPart';
-    }
-    return s;
+    if (decimalPart.isNotEmpty) s += '.$decimalPart';
+    return value < 0 && s != '0' ? '-$s' : s;
   }
 
   static int _colLetterToIndex(String letter) {

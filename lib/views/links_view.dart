@@ -401,7 +401,7 @@ class _LinkCard extends ConsumerWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => SafeArea(
+      builder: (sheetContext) => SafeArea(
         child: ConstrainedBox(
           constraints: BoxConstraints(
             maxHeight: MediaQuery.of(context).size.height * 0.75,
@@ -432,11 +432,11 @@ class _LinkCard extends ConsumerWidget {
                       if (link.isLocked) {
                         verifyPasscode(context, ref, onSuccess: () {
                           ref.read(linkItemsProvider.notifier).toggleLock(link.id);
-                          Navigator.pop(context);
+                          Navigator.pop(sheetContext);
                         });
                       } else {
                         ref.read(linkItemsProvider.notifier).toggleLock(link.id);
-                        Navigator.pop(context);
+                        Navigator.pop(sheetContext);
                       }
                     },
                   ),
@@ -446,7 +446,7 @@ class _LinkCard extends ConsumerWidget {
                       title: Text(link.isPinned ? 'Unpin' : 'Pin'),
                       onTap: () {
                         ref.read(linkItemsProvider.notifier).togglePin(link.id);
-                        Navigator.pop(context);
+                        Navigator.pop(sheetContext);
                       },
                     ),
                     ListTile(
@@ -454,7 +454,7 @@ class _LinkCard extends ConsumerWidget {
                       title: Text(link.isFavorite ? 'Remove from Favorites' : 'Add to Favorites'),
                       onTap: () {
                         ref.read(linkItemsProvider.notifier).toggleFavorite(link.id);
-                        Navigator.pop(context);
+                        Navigator.pop(sheetContext);
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(content: Text(link.isFavorite ? 'Removed from Favorites' : 'Added to Favorites')),
                         );
@@ -464,7 +464,7 @@ class _LinkCard extends ConsumerWidget {
                       leading: const Icon(Icons.edit_rounded, color: Color(0xFF1D63D2)),
                       title: const Text('Edit'),
                       onTap: () {
-                        Navigator.pop(context);
+                        Navigator.pop(sheetContext);
                         showDialog(context: context, useRootNavigator: true, builder: (context) => LinkDialog(link: link));
                       },
                     ),
@@ -473,14 +473,14 @@ class _LinkCard extends ConsumerWidget {
                       title: const Text('Share Link'),
                       onTap: () {
                         Share.share('${link.title}\n${link.url}');
-                        Navigator.pop(context);
+                        Navigator.pop(sheetContext);
                       },
                     ),
                     ListTile(
                       leading: const Icon(Icons.move_to_inbox_rounded, color: Color(0xFF1D63D2)),
                       title: const Text('Move to Category'),
                       onTap: () {
-                        Navigator.pop(context);
+                        Navigator.pop(sheetContext);
                         _showMoveLinkDialog(context, ref);
                       },
                     ),
@@ -489,7 +489,7 @@ class _LinkCard extends ConsumerWidget {
                       title: const Text('Copy URL'),
                       onTap: () {
                         Clipboard.setData(ClipboardData(text: link.url));
-                        Navigator.pop(context);
+                        Navigator.pop(sheetContext);
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(content: Text('URL copied to clipboard')),
                         );
@@ -499,7 +499,7 @@ class _LinkCard extends ConsumerWidget {
                       leading: const Icon(Icons.delete_outline_rounded, color: Colors.red),
                       title: const Text('Delete', style: TextStyle(color: Colors.red)),
                       onTap: () {
-                        Navigator.pop(context);
+                        Navigator.pop(sheetContext);
                         _confirmDelete(context, ref);
                       },
                     ),

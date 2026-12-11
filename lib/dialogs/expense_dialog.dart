@@ -424,7 +424,7 @@ class _ExpenseDialogState extends ConsumerState<ExpenseDialog> {
           title: const Text('Update Expense?'),
           content: const Text('Do you want to save the changes to this expense?'),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('No')),
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
             TextButton(
               onPressed: () {
                 Navigator.pop(ctx);
@@ -432,7 +432,7 @@ class _ExpenseDialogState extends ConsumerState<ExpenseDialog> {
                 navigator.pop();
                 messenger.showSnackBar(const SnackBar(content: Text('Transaction Updated')));
               },
-              child: const Text('Yes'),
+              child: const Text('Update'),
             ),
           ],
         ),

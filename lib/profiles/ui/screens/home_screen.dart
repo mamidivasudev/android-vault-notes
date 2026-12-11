@@ -210,7 +210,7 @@ class _ProfilesHomeScreenState extends ConsumerState<ProfilesHomeScreen> {
   void _showProfileOptions(Profile profile) {
     showModalBottomSheet(
       context: context,
-      builder: (context) => SafeArea(
+      builder: (sheetContext) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -218,7 +218,7 @@ class _ProfilesHomeScreenState extends ConsumerState<ProfilesHomeScreen> {
               leading: const Icon(Icons.edit, color: AppTheme.primaryColor),
               title: const Text('Edit Profile'),
               onTap: () {
-                Navigator.pop(context);
+                Navigator.pop(sheetContext);
                 _editProfile(profile);
               },
             ),
@@ -226,7 +226,7 @@ class _ProfilesHomeScreenState extends ConsumerState<ProfilesHomeScreen> {
               leading: const Icon(Icons.delete, color: Colors.red),
               title: const Text('Delete Profile', style: TextStyle(color: Colors.red)),
               onTap: () {
-                Navigator.pop(context);
+                Navigator.pop(sheetContext);
                 _confirmDeleteProfile(profile);
               },
             ),

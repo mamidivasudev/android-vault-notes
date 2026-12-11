@@ -235,7 +235,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   _infoTile(
                     icon: Icons.security_rounded,
                     iconColor: AppColors.cyan,
-                    title: 'LifeVault',
+                    title: 'Docs Vault',
                     subtitle: 'Your personal document vault',
                   ),
                   Divider(color: Colors.white.withValues(alpha: 0.06), height: 1),

@@ -42,7 +42,7 @@ class _MedicinesViewState extends ConsumerState<MedicinesView> {
       return;
     }
     final n = _selected.length;
-    if (!await confirmYesNo(context, 'Delete?', 'Delete $n medicine${n == 1 ? '' : 's'} and their alerts?')) return;
+    if (!await confirmYesNo(context, 'Delete?', 'Delete $n medicine${n == 1 ? '' : 's'} ${n == 1 ? 'and its' : 'and their'} alerts?')) return;
     final removed = all.where((m) => _selected.contains(m.id)).toList();
     final notifier = ref.read(medicinesProvider.notifier);
     await notifier.deleteMany({..._selected});
@@ -180,6 +180,7 @@ String formatTime(String hhmm) {
 /// [draft] pre-fills a new medicine (from voice); it is still saved as new.
 Future<void> showMedicineEditor(BuildContext context, WidgetRef ref, Medicine? med, {Medicine? draft}) {
   return showModalBottomSheet(
+    useSafeArea: true,
     context: context,
     isScrollControlled: true,
     showDragHandle: true,

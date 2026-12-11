@@ -93,19 +93,24 @@ void showTopToast(
   Future.delayed(Duration(milliseconds: hasAction ? 4000 : 1600), close);
 }
 
-/// Standard "Are you sure?" dialog with No / Yes. Returns true for Yes.
+/// Standard "Are you sure?" dialog. The confirm button repeats the action in
+/// the title ("Delete", "Update"); red is kept for actions that remove things.
+/// Returns true when confirmed.
 Future<bool> confirmYesNo(BuildContext context, String title, String message) async {
+  final first = title.split(' ').first.replaceAll('?', '');
+  const removes = ['Delete', 'Clear', 'Remove', 'Discard'];
+  final action = [...removes, 'Update', 'Save', 'Move', 'Restore'].contains(first) ? first : 'Yes';
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
       title: Text(title),
       content: Text(message),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('No')),
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
         FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: kToastRed),
+          style: removes.contains(action) ? FilledButton.styleFrom(backgroundColor: kToastRed) : null,
           onPressed: () => Navigator.pop(ctx, true),
-          child: const Text('Yes'),
+          child: Text(action),
         ),
       ],
     ),

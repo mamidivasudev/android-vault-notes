@@ -274,15 +274,16 @@ class _CategoryManagementDialogState extends State<_CategoryManagementDialog> {
       title: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
-          color: Colors.grey.shade50,
+          color: Theme.of(context).colorScheme.surfaceContainerHigh,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
         ),
         child: Row(
           children: [
             Expanded(
-              child: Text(
-                isEditing ? 'Edit Categories' : (isDeleting ? 'Delete Categories' : widget.title),
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(isEditing ? 'Edit Categories' : (isDeleting ? 'Delete Categories' : widget.title), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
               ),
             ),
             if (!isEditing && !isDeleting) ...[

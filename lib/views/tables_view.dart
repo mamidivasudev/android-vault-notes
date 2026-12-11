@@ -1221,6 +1221,10 @@ class _TableEditorDialogState extends ConsumerState<TableEditorDialog> {
   }
 
 
+  /// The sheet's own colours, for the light and the dark theme.
+  Color _tone(Color light, Color dark) =>
+      Theme.of(context).brightness == Brightness.dark ? dark : light;
+
   @override
   Widget build(BuildContext context) {
     final baseFontSize = ref.watch(fontSizeProvider);
@@ -1234,12 +1238,14 @@ class _TableEditorDialogState extends ConsumerState<TableEditorDialog> {
           _selectedCells.clear();
         });
       },
-      child: SafeArea(
+      child: Material(
+          color: Theme.of(context).scaffoldBackgroundColor,
+          child: SafeArea(
         child: Column(
           children: [
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          decoration: BoxDecoration(color: Colors.white, border: Border(bottom: BorderSide(color: Colors.grey.shade200))),
+          decoration: BoxDecoration(color: _tone(Colors.white, const Color(0xFF0F172A)), border: Border(bottom: BorderSide(color: _tone(Colors.grey.shade200, const Color(0xFF1E293B))))),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1248,8 +1254,8 @@ class _TableEditorDialogState extends ConsumerState<TableEditorDialog> {
                   IconButton(onPressed: _requestClose, icon: const Icon(Icons.arrow_back)),
                   const SizedBox(width: 8),
                   Expanded(child: TextField(controller: _titleController, decoration: const InputDecoration(hintText: 'Table Title', border: InputBorder.none), style: TextStyle(fontWeight: FontWeight.bold, fontSize: baseFontSize + 4))),
-                  IconButton(icon: Icon(Icons.undo, color: _undoStack.isEmpty ? Colors.grey : Colors.black), onPressed: _undoStack.isEmpty ? null : _undo),
-                  IconButton(icon: Icon(Icons.redo, color: _redoStack.isEmpty ? Colors.grey : Colors.black), onPressed: _redoStack.isEmpty ? null : _redo),
+                  IconButton(icon: Icon(Icons.undo, color: _undoStack.isEmpty ? Colors.grey : Theme.of(context).colorScheme.onSurface), onPressed: _undoStack.isEmpty ? null : _undo),
+                  IconButton(icon: Icon(Icons.redo, color: _redoStack.isEmpty ? Colors.grey : Theme.of(context).colorScheme.onSurface), onPressed: _redoStack.isEmpty ? null : _redo),
                   IconButton(icon: const Icon(Icons.save, color: Color(0xFF1D63D2)), onPressed: _handleSave),
                 ],
               ),
@@ -1258,7 +1264,7 @@ class _TableEditorDialogState extends ConsumerState<TableEditorDialog> {
                 child: TextField(
                   controller: _descriptionController,
                   decoration: const InputDecoration(hintText: 'Add a description...', border: InputBorder.none, isDense: true),
-                  style: TextStyle(fontSize: baseFontSize - 1, color: Colors.grey.shade600),
+                  style: TextStyle(fontSize: baseFontSize - 1, color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
               ),
             ],
@@ -1269,10 +1275,10 @@ class _TableEditorDialogState extends ConsumerState<TableEditorDialog> {
             Container(
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-              color: const Color(0xFFEFF6FF),
+              color: _tone(Colors.blue.shade50, const Color(0xFF132238)),
               child: Text(
                 '${_selectedCells.length} cells selected · long-press to add/remove',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.blue.shade800),
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: _tone(Colors.blue.shade800, Colors.blue.shade200)),
               ),
             ),
           _buildFormattingToolbar(),
@@ -1356,12 +1362,12 @@ class _TableEditorDialogState extends ConsumerState<TableEditorDialog> {
           ),
         ),
       ],
-    )));
+    ))));
   }
 
   Widget _buildHeaderRow(double baseFontSize) {
     return Container(
-      color: Colors.grey.shade100,
+      color: _tone(Colors.grey.shade100, const Color(0xFF1E293B)),
       child: Row(
         children: _columnControllers.asMap().entries.map((entry) {
           final idx = entry.key;
@@ -1398,7 +1404,7 @@ class _TableEditorDialogState extends ConsumerState<TableEditorDialog> {
                   style: TextStyle(
                     fontWeight: _headerIsBold[idx] ? FontWeight.bold : FontWeight.normal,
                     fontSize: baseFontSize - 1,
-                    color: _headerTextColors[idx] != null ? Color(int.parse(_headerTextColors[idx]!.replaceFirst('#', '0xFF'))) : null,
+                    color: _headerTextColors[idx] != null ? Color(int.parse(_headerTextColors[idx]!.replaceFirst('#', '0xFF'))) : (_headerBgColors[idx] != null ? Colors.black87 : null),
                   ),
                   decoration: const InputDecoration(border: InputBorder.none, isDense: true),
                 ),
@@ -1492,7 +1498,7 @@ class _TableEditorDialogState extends ConsumerState<TableEditorDialog> {
                       style: TextStyle(
                         fontSize: baseFontSize,
                         fontWeight: cellIsBold ? FontWeight.bold : FontWeight.normal,
-                        color: cellTextColor ?? (cellIsPaid ? Colors.pink.shade700 : null),
+                        color: cellTextColor ?? (cellIsPaid ? Colors.pink.shade700 : (cellBgColor != null ? Colors.black87 : null)),
                       ),
                       decoration: const InputDecoration(border: InputBorder.none, isDense: true),
                     )
@@ -1534,7 +1540,9 @@ class _TableEditorDialogState extends ConsumerState<TableEditorDialog> {
                               color: cellTextColor ??
                                   (cellIsPaid
                                       ? Colors.pink.shade700
-                                      : (controller.text.startsWith('=') ? Colors.blue.shade700 : null)),
+                                      : (controller.text.startsWith('=')
+                                                    ? (cellBgColor != null ? Colors.blue.shade700 : _tone(Colors.blue.shade700, Colors.blue.shade300))
+                                                    : (cellBgColor != null ? Colors.black87 : null))),
                             ),
                           ),
                         ),
@@ -1550,7 +1558,7 @@ class _TableEditorDialogState extends ConsumerState<TableEditorDialog> {
                           fontSize: 8,
                           fontWeight: FontWeight.bold,
                           color: Colors.grey.shade400,
-                          backgroundColor: Colors.white.withOpacity(0.7),
+                          backgroundColor: _tone(Colors.white, Colors.black).withOpacity(0.7),
                         ),
                       ),
                     ),
@@ -1588,7 +1596,7 @@ class _TableEditorDialogState extends ConsumerState<TableEditorDialog> {
         if (!isHeader && controller.text.startsWith('='))
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            color: Colors.blue.shade50,
+            color: _tone(Colors.blue.shade50, const Color(0xFF132238)),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1605,7 +1613,7 @@ class _TableEditorDialogState extends ConsumerState<TableEditorDialog> {
                         decoration: InputDecoration(
                           isDense: true,
                           filled: true,
-                          fillColor: Colors.white,
+                          fillColor: _tone(Colors.white, const Color(0xFF0F172A)),
                           hintText: 'Enter formula (e.g., =SUM(A1:A5))',
                           border: OutlineInputBorder(
                             borderSide: BorderSide(color: Colors.blue.shade200),
@@ -1642,9 +1650,9 @@ class _TableEditorDialogState extends ConsumerState<TableEditorDialog> {
                               decoration: BoxDecoration(
                                 border: Border.all(color: Colors.blue.shade200),
                                 borderRadius: BorderRadius.circular(4),
-                                color: Colors.white,
+                                color: _tone(Colors.white, const Color(0xFF0F172A)),
                               ),
-                              child: Text(f, style: TextStyle(fontSize: 11, color: Colors.blue.shade700, fontWeight: FontWeight.w500)),
+                              child: Text(f, style: TextStyle(fontSize: 11, color: _tone(Colors.blue.shade700, Colors.blue.shade300), fontWeight: FontWeight.w500)),
                             ),
                           ),
                         )
@@ -1658,8 +1666,8 @@ class _TableEditorDialogState extends ConsumerState<TableEditorDialog> {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
           decoration: BoxDecoration(
-            color: Colors.grey.shade50,
-            border: Border(bottom: BorderSide(color: Colors.grey.shade200)),
+            color: _tone(Colors.grey.shade50, const Color(0xFF111827)),
+            border: Border(bottom: BorderSide(color: _tone(Colors.grey.shade200, const Color(0xFF1E293B)))),
           ),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
@@ -1866,14 +1874,14 @@ class _TableEditorDialogState extends ConsumerState<TableEditorDialog> {
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, size: 20, color: color ?? const Color(0xFF475569)),
+            Icon(icon, size: 20, color: color ?? _tone(const Color(0xFF475569), const Color(0xFFCBD5E1))),
             const SizedBox(height: 4),
             Text(
               label,
               style: TextStyle(
                 fontSize: 9,
                 fontWeight: FontWeight.bold,
-                color: activeColor ?? (color ?? const Color(0xFF475569)),
+                color: activeColor ?? (color ?? _tone(const Color(0xFF475569), const Color(0xFFCBD5E1))),
               ),
             ),
           ],

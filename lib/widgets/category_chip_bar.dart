@@ -401,6 +401,7 @@ class CategoryChipBar extends StatelessWidget {
               constraints: tight,
               visualDensity: density,
               ),
+            const SizedBox(width: 6),
             Container(
               width: 1,
               height: compact ? 20 : 24,

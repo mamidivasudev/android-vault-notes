@@ -288,11 +288,11 @@ class _MedicineEditorState extends ConsumerState<_MedicineEditor> {
         const SizedBox(height: 14),
         Row(
           children: [
-            Expanded(child: TextField(controller: _stock, keyboardType: number, inputFormatters: digits, decoration: const InputDecoration(labelText: 'Tablets left', hintText: 'optional', border: OutlineInputBorder()))),
+            Expanded(flex: 7, child: TextField(controller: _stock, keyboardType: number, inputFormatters: digits, decoration: const InputDecoration(labelText: 'Tablets left', hintText: 'optional', border: OutlineInputBorder()))),
             const SizedBox(width: 8),
-            Expanded(child: TextField(controller: _perDose, keyboardType: number, inputFormatters: digits, decoration: const InputDecoration(labelText: 'Per dose', border: OutlineInputBorder()))),
+            Expanded(flex: 5, child: TextField(controller: _perDose, keyboardType: number, inputFormatters: digits, decoration: const InputDecoration(labelText: 'Per dose', border: OutlineInputBorder()))),
             const SizedBox(width: 8),
-            Expanded(child: TextField(controller: _lowAt, keyboardType: number, inputFormatters: digits, decoration: const InputDecoration(labelText: 'Warn at', border: OutlineInputBorder()))),
+            Expanded(flex: 5, child: TextField(controller: _lowAt, keyboardType: number, inputFormatters: digits, decoration: const InputDecoration(labelText: 'Warn at', border: OutlineInputBorder()))),
           ],
         ),
         const SizedBox(height: 12),

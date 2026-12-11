@@ -133,7 +133,7 @@ class _BillDialogState extends ConsumerState<BillDialog> {
               const SizedBox(height: 7),
               Row(
                 children: [
-                  const Text('Type:', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.black54)),
+                  Text('Type:', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                   const SizedBox(width: 10),
                   ChoiceChip(
                     label: const Text('Credit Card', style: TextStyle(fontSize: 11)),
@@ -141,7 +141,7 @@ class _BillDialogState extends ConsumerState<BillDialog> {
                     onSelected: (val) { if (val) setState(() => _type = 'Credit Card'); },
                     selectedColor: const Color(0xFF1D63D2).withOpacity(0.2),
                     labelStyle: TextStyle(
-                      color: _type == 'Credit Card' ? const Color(0xFF1D63D2) : Colors.black87,
+                      color: _type == 'Credit Card' ? const Color(0xFF1D63D2) : Theme.of(context).colorScheme.onSurface,
                       fontWeight: _type == 'Credit Card' ? FontWeight.bold : FontWeight.normal,
                     ),
                   ),
@@ -152,7 +152,7 @@ class _BillDialogState extends ConsumerState<BillDialog> {
                     onSelected: (val) { if (val) setState(() => _type = 'Loan'); },
                     selectedColor: const Color(0xFF1D63D2).withOpacity(0.2),
                     labelStyle: TextStyle(
-                      color: _type == 'Loan' ? const Color(0xFF1D63D2) : Colors.black87,
+                      color: _type == 'Loan' ? const Color(0xFF1D63D2) : Theme.of(context).colorScheme.onSurface,
                       fontWeight: _type == 'Loan' ? FontWeight.bold : FontWeight.normal,
                     ),
                   ),
@@ -264,7 +264,7 @@ class _BillDialogState extends ConsumerState<BillDialog> {
                 maxLines: null,
               ),
               const SizedBox(height: 8),
-              const Text('Due Date (Day of Month)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.black54)),
+              Text('Due Date (Day of Month)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.onSurfaceVariant)),
               const SizedBox(height: 4),
               SizedBox(
                 height: 34,
@@ -286,7 +286,7 @@ class _BillDialogState extends ConsumerState<BillDialog> {
                         },
                         selectedColor: const Color(0xFF1D63D2).withOpacity(0.2),
                         labelStyle: TextStyle(
-                          color: isSelected ? const Color(0xFF1D63D2) : Colors.black87,
+                          color: isSelected ? const Color(0xFF1D63D2) : Theme.of(context).colorScheme.onSurface,
                           fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
                         ),
                       ),
@@ -295,7 +295,7 @@ class _BillDialogState extends ConsumerState<BillDialog> {
                 ),
               ),
               const SizedBox(height: 8),
-              const Text('Remind before due date (Select up to 3)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.black54)),
+              Text('Remind before due date (Select up to 3)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.onSurfaceVariant)),
               const SizedBox(height: 4),
               SizedBox(
                 height: 34,
@@ -331,7 +331,7 @@ class _BillDialogState extends ConsumerState<BillDialog> {
                         },
                         selectedColor: const Color(0xFF1D63D2).withOpacity(0.2),
                         labelStyle: TextStyle(
-                          color: isSelected ? const Color(0xFF1D63D2) : Colors.black87,
+                          color: isSelected ? const Color(0xFF1D63D2) : Theme.of(context).colorScheme.onSurface,
                           fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
                         ),
                       ),
@@ -342,7 +342,7 @@ class _BillDialogState extends ConsumerState<BillDialog> {
               const SizedBox(height: 8),
               Row(
                 children: [
-                  const Text('Reminder Time:', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.black54)),
+                  Text('Reminder Time:', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                   const SizedBox(width: 10),
                   InkWell(
                     onTap: () async {

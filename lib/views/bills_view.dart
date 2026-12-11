@@ -12,7 +12,6 @@ import '../models.dart';
 import '../providers.dart';
 import '../utils/undo_helpers.dart';
 import '../dialogs/bill_dialog.dart';
-import '../profiles/providers/theme_provider.dart';
 import '../notification_service.dart';
 
 class BillsView extends ConsumerStatefulWidget {
@@ -816,7 +815,7 @@ class _BillsViewState extends ConsumerState<BillsView> {
             '₹${NumberFormat.decimalPattern('en_IN').format(v)}';
 
         final isDark =
-            ref.watch(themeModeProvider) == ThemeMode.dark;
+            Theme.of(context).brightness == Brightness.dark;
 
         return Container(
           height: MediaQuery.of(context).size.height * 0.82,
@@ -1790,7 +1789,7 @@ class _BillsViewState extends ConsumerState<BillsView> {
   @override
   Widget build(BuildContext context) {
     final bills = ref.watch(billsProvider);
-    final isDark = ref.watch(themeModeProvider) == ThemeMode.dark;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     // A bill paid for an earlier cycle becomes unpaid when a new cycle starts
     // (also while the app stays open across the change).

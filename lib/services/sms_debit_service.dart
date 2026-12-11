@@ -241,7 +241,12 @@ class SmsDebitService {
     r'\b(otp|one\s*time\s*password|verification\s*code|declined|failed|unsuccessful|will\s+be\s+debited|request\s+of|collect\s+request)\b',
     caseSensitive: false,
   );
-  if (ignoreRegex.hasMatch(body)) return null;
+  // "Never share your OTP" at the end of a bank alert is advice, not an OTP message.
+  final safetyWarningRegex = RegExp(
+    r"\b(?:never|do\s*not|don'?t)\s+(?:share|disclose|ask)[^.!?\n]*",
+    caseSensitive: false,
+  );
+  if (ignoreRegex.hasMatch(body.replaceAll(safetyWarningRegex, ' '))) return null;
 
   final debitRegex = RegExp(
     r'\b(debited|spent|paid|sent|withdrawn|deducted|transferred|dr\.?)\b',
@@ -269,7 +274,15 @@ class SmsDebitService {
     r'([0-9,]+(?:\.[0-9]{1,2})?)\s*(?:rs\.?|inr)',
     caseSensitive: false,
   );
-  final match = prefixRegex.firstMatch(body) ?? suffixRegex.firstMatch(body);
+  // SBI and others write "debited by 500.0" with no Rs / INR. This goes first:
+  // the first "Rs" in such a message is usually the balance.
+  final afterVerbRegex = RegExp(
+    r'\b(?:debited|withdrawn|deducted)\s+(?:by|with)\s+([0-9][0-9,]*(?:\.[0-9]{1,2})?)(?![-/:0-9]|,[0-9])',
+    caseSensitive: false,
+  );
+  final match = afterVerbRegex.firstMatch(body) ??
+      prefixRegex.firstMatch(body) ??
+      suffixRegex.firstMatch(body);
   if (match == null) return null;
 
   final amount = double.tryParse(match.group(1)!.replaceAll(',', ''));

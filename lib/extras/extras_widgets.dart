@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../widgets/voice_mic.dart';
+import '../widgets/hide_on_scroll.dart';
 
 /// Page frame for the optional tabs, with the same blue + button as the others.
 class ExtrasScaffold extends StatelessWidget {
@@ -15,7 +16,7 @@ class ExtrasScaffold extends StatelessWidget {
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: child,
-      floatingActionButton: Column(
+      floatingActionButton: HideOnScroll(child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
@@ -33,7 +34,7 @@ class ExtrasScaffold extends StatelessWidget {
             child: const Icon(Icons.add, size: 30),
           ),
         ],
-      ),
+      )),
     );
   }
 }

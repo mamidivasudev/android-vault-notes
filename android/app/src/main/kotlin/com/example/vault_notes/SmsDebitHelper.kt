@@ -34,6 +34,16 @@ object SmsDebitHelper {
         """\b(otp|one\s*time\s*password|verification\s*code|declined|failed|unsuccessful|will\s+be\s+debited|request\s+of|collect\s+request)\b""",
         RegexOption.IGNORE_CASE
     )
+    // "Never share your OTP" at the end of a bank alert is advice, not an OTP message.
+    private val SAFETY_WARNING_REGEX = Regex(
+        """\b(?:never|do\s*not|don'?t)\s+(?:share|disclose|ask)[^.!?\n]*""",
+        RegexOption.IGNORE_CASE
+    )
+    // SBI and others write "debited by 500.0" with no Rs / INR.
+    private val AMOUNT_AFTER_VERB_REGEX = Regex(
+        """\b(?:debited|withdrawn|deducted)\s+(?:by|with)\s+([0-9][0-9,]*(?:\.[0-9]{1,2})?)(?![-/:0-9]|,[0-9])""",
+        RegexOption.IGNORE_CASE
+    )
     private val DEBIT_REGEX = Regex(
         """\b(debited|spent|paid|sent|withdrawn|deducted|transferred|dr\.?)\b""",
         RegexOption.IGNORE_CASE
@@ -57,7 +67,7 @@ object SmsDebitHelper {
 
     fun parseDebitSms(body: String): ParsedDebit? {
         if (body.isBlank()) return null
-        if (IGNORE_REGEX.containsMatchIn(body)) return null
+        if (IGNORE_REGEX.containsMatchIn(SAFETY_WARNING_REGEX.replace(body, " "))) return null
 
         val hasDebit = DEBIT_REGEX.containsMatchIn(body)
         if (!hasDebit) return null
@@ -69,7 +79,11 @@ object SmsDebitHelper {
             return null
         }
 
-        val amountMatch = AMOUNT_PREFIX_REGEX.find(body) ?: AMOUNT_SUFFIX_REGEX.find(body) ?: return null
+        // The verb form goes first: the first "Rs" in such a message is usually the balance.
+        val amountMatch = AMOUNT_AFTER_VERB_REGEX.find(body)
+            ?: AMOUNT_PREFIX_REGEX.find(body)
+            ?: AMOUNT_SUFFIX_REGEX.find(body)
+            ?: return null
         val amountStr = amountMatch.groupValues[1].replace(",", "")
         val amount = amountStr.toDoubleOrNull() ?: return null
         if (amount <= 0.0) return null

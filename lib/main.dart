@@ -45,6 +45,7 @@ import 'docs_feature/providers/document_provider.dart';
 import 'docs_feature/services/docs_vault_backup.dart';
 import 'docs_feature/screens/home_screen.dart';
 import 'docs_feature/services/auth_service.dart';
+import 'widgets/hide_on_scroll.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -226,6 +227,8 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
       );
     }
   }
+
+  final _scaffoldKey = GlobalKey<ScaffoldState>();
 
   @override
   void initState() {
@@ -559,6 +562,11 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
       canPop: false,
       onPopInvoked: (didPop) async {
         if (didPop) return;
+        // Back closes the side menu first.
+        if (_scaffoldKey.currentState?.isDrawerOpen ?? false) {
+          _scaffoldKey.currentState!.closeDrawer();
+          return;
+        }
         if (_isSearching) {
           setState(() {
             _isSearching = false;
@@ -606,6 +614,7 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
         if (shouldPop == true) SystemNavigator.pop();
       },
       child: Scaffold(
+        key: _scaffoldKey,
         drawer: isEditingTable ? null : _buildDrawer(vaultPath),
         appBar: (isEditingTable || _currentIndex == 8 || _currentIndex == 9) ? null : _buildAppBar(isSelectionMode, selectedNotes.length, selectedExpenses.length, vaultPath),
         body: Column(
@@ -696,7 +705,10 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
               ),
         floatingActionButton: isSelectionMode || isEditingTable || _currentIndex == 4 || _currentIndex == 8 || _currentIndex == 9 || _currentIndex >= 10
             ? null
-            : Column(
+            : HideOnScroll(
+                // a new tab starts with the buttons showing
+                key: ValueKey(_currentIndex),
+                child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
@@ -717,7 +729,7 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
                         child: const Icon(Icons.add, size: 30),
                       ),
                 ],
-              ),
+              )),
       ),
     );
   }
@@ -902,7 +914,7 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
                       Expanded(
                         child: Consumer(
                           builder: (context, ref, _) {
-                            final isDark = ref.watch(themeModeProvider) == ThemeMode.dark;
+                            final isDark = Theme.of(context).brightness == Brightness.dark;
                             return InkWell(
                               onTap: () {
                                 ref.read(themeModeProvider.notifier).setThemeMode(
@@ -970,7 +982,7 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
                         child: Consumer(
                           builder: (context, ref, _) {
                             final appLockEnabled = ref.watch(biometricLockEnabledProvider);
-                            final isDark = ref.watch(themeModeProvider) == ThemeMode.dark;
+                            final isDark = Theme.of(context).brightness == Brightness.dark;
                             return InkWell(
                               onTap: () {
                                 ref.read(biometricLockEnabledProvider.notifier).state = !appLockEnabled;
@@ -1040,7 +1052,7 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
                         child: Consumer(
                           builder: (context, ref, _) {
                             final sortOrder = ref.watch(sortOrderProvider);
-                            final isDark = ref.watch(themeModeProvider) == ThemeMode.dark;
+                            final isDark = Theme.of(context).brightness == Brightness.dark;
                             
                             String sortLabel = 'Date (Newest)';
                             if (sortOrder == NoteSortOrder.dateOldest) {
@@ -1119,7 +1131,7 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
                         child: Consumer(
                           builder: (context, ref, _) {
                             final fontSize = ref.watch(fontSizeProvider);
-                            final isDark = ref.watch(themeModeProvider) == ThemeMode.dark;
+                            final isDark = Theme.of(context).brightness == Brightness.dark;
                             
                             String fontLabel = 'Medium';
                             if (fontSize == 12) {
@@ -1201,7 +1213,7 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
                         child: Consumer(
                           builder: (context, ref, _) {
                             final syncStatus = ref.watch(syncProvider);
-                            final isDark = ref.watch(themeModeProvider) == ThemeMode.dark;
+                            final isDark = Theme.of(context).brightness == Brightness.dark;
                             final isSyncing = syncStatus == SyncStatus.syncing;
                             
                             return InkWell(
@@ -1273,7 +1285,7 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
                         child: Consumer(
                           builder: (context, ref, _) {
                             final syncStatus = ref.watch(syncProvider);
-                            final isDark = ref.watch(themeModeProvider) == ThemeMode.dark;
+                            final isDark = Theme.of(context).brightness == Brightness.dark;
                             final isSyncing = syncStatus == SyncStatus.syncing;
                             
                             return InkWell(
@@ -1344,7 +1356,7 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
                 ),
                 Consumer(
                   builder: (context, ref, _) {
-                    final isDark = ref.watch(themeModeProvider) == ThemeMode.dark;
+                    final isDark = Theme.of(context).brightness == Brightness.dark;
                     return Padding(
                       padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
                       child: Row(
@@ -1726,7 +1738,7 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
           content: Consumer(
             builder: (context, innerRef, child) {
               final enabledTabIds = innerRef.watch(enabledTabsProvider);
-              final isDark = innerRef.watch(themeModeProvider) == ThemeMode.dark;
+              final isDark = Theme.of(context).brightness == Brightness.dark;
               return SizedBox(
                 width: double.maxFinite,
                 child: ListView.builder(
@@ -1775,7 +1787,7 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
       ),
       builder: (sheetContext) {
         final currentSort = outerRef.watch(sortOrderProvider);
-        final isDark = outerRef.watch(themeModeProvider) == ThemeMode.dark;
+        final isDark = Theme.of(context).brightness == Brightness.dark;
         return Container(
           padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
           decoration: BoxDecoration(
@@ -1914,7 +1926,7 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
       ),
       builder: (context) {
         final currentFont = ref.watch(fontSizeProvider);
-        final isDark = ref.watch(themeModeProvider) == ThemeMode.dark;
+        final isDark = Theme.of(context).brightness == Brightness.dark;
         return Container(
           padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
           decoration: BoxDecoration(

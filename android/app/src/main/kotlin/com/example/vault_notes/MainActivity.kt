@@ -86,7 +86,7 @@ class MainActivity : FlutterFragmentActivity() {
                         pendingPermissionResult = result
                         ActivityCompat.requestPermissions(
                             this,
-                            arrayOf(Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS),
+                            arrayOf(Manifest.permission.RECEIVE_SMS),
                             SMS_PERMISSION_REQ
                         )
                     }
@@ -169,11 +169,8 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private fun hasSmsPermissions(): Boolean {
-        val receive = ContextCompat.checkSelfPermission(this, Manifest.permission.RECEIVE_SMS) ==
+        return ContextCompat.checkSelfPermission(this, Manifest.permission.RECEIVE_SMS) ==
             PackageManager.PERMISSION_GRANTED
-        val read = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_SMS) ==
-            PackageManager.PERMISSION_GRANTED
-        return receive && read
     }
 
     override fun onRequestPermissionsResult(

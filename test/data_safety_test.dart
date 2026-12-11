@@ -208,6 +208,11 @@ void main() {
 
     test('ignores OTP, credit, and failed messages', () {
       expect(parseDebitSmsText('Your OTP is 458921 for Rs. 500 transaction'), isNull);
+      expect(parseDebitSmsText('458921 is OTP for Rs 500 paid to Shop. Do not share it.'), isNull);
+      expect(parseDebitSmsText('Rs.500 debited from A/c XX1234. Never share your OTP.')?.amount, 500);
+      expect(parseDebitSmsText('A/c X1234 debited by 250.0 on 12Dec26 trf to Ravi. Bal Rs 9,000')?.amount, 250);
+      expect(parseDebitSmsText('A/c debited with 1,200.50 on 12-12-26')?.amount, 1200.50);
+      expect(parseDebitSmsText('Amount debited by 12-12-26 mandate Rs 99')?.amount, 99);
       expect(parseDebitSmsText('Rs. 1000.00 credited to your A/c XX1234'), isNull);
       expect(parseDebitSmsText('Your payment of Rs. 220.00 failed due to timeout'), isNull);
     });

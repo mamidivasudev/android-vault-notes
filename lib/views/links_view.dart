@@ -269,7 +269,7 @@ class _LinkCard extends ConsumerWidget {
                   child: Center(
                     child: platform.iconWidget != null
                         ? SizedBox(width: 24, height: 24, child: platform.iconWidget)
-                        : Icon(platform.icon, color: platform.color, size: 20),
+                        : Icon(platform.icon, color: platform.color == Colors.black ? Theme.of(context).colorScheme.onSurface : platform.color, size: 20),
                   ),
                 ),
               const SizedBox(width: 12),

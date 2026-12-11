@@ -15,6 +15,7 @@ import '../models.dart';
 import '../providers.dart';
 import '../widgets/top_toast.dart';
 import 'mileage_analytics.dart';
+import '../widgets/hide_on_scroll.dart';
 
 // ---------- Mileage View ----------
 class MileageView extends ConsumerStatefulWidget {
@@ -807,7 +808,7 @@ class _MileageViewState extends ConsumerState<MileageView> {
       ),
       floatingActionButton: _activeTab == 2
           ? null
-          : FloatingActionButton.extended(
+          : HideOnScroll(key: ValueKey(_activeTab), child: FloatingActionButton.extended(
               onPressed: () {
                 if (_activeTab == 1) {
                   _showAddServiceSheet(context, null);
@@ -819,7 +820,7 @@ class _MileageViewState extends ConsumerState<MileageView> {
               foregroundColor: Colors.white,
               icon: const Icon(Icons.add),
               label: Text(_activeTab == 1 ? 'Add Service' : 'Add Fuel'),
-            ),
+            )),
     );
   }
 
@@ -1382,7 +1383,7 @@ class _AddServiceSheetState extends State<AddServiceSheet> {
                         controller: _nextOdoController,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         textInputAction: TextInputAction.next,
-                        decoration: const InputDecoration(labelText: 'Next Due Odometer (km)'),
+                        decoration: const InputDecoration(labelText: 'Next due (km)'),
                         style: const TextStyle(color: Colors.white),
                         validator: (v) => _parseNum(v) == null ? 'Enter next due km' : null,
                       ),

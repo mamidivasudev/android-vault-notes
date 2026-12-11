@@ -300,14 +300,19 @@ class _MileageAnalyticsViewState extends ConsumerState<MileageAnalyticsView> {
       _selectedYear = years.first;
     }
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
-      children: [
-        _buildMonthlyExpensesCard(fuel, service, years, isDark),
-        const SizedBox(height: 16),
-        _buildMileageTrendCard(fuel, isDark),
-      ],
-    );
+    // Each card is exactly as tall as the space under the tabs, so a whole chart
+    // is seen at once. The floor keeps very small screens from overflowing.
+    return LayoutBuilder(builder: (context, constraints) {
+      final cardHeight = math.max(300.0, constraints.maxHeight - 16);
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+        children: [
+          SizedBox(height: cardHeight, child: _buildMonthlyExpensesCard(fuel, service, years, isDark)),
+          const SizedBox(height: 8),
+          SizedBox(height: cardHeight, child: _buildMileageTrendCard(fuel, isDark)),
+        ],
+      );
+    });
   }
 
   Color _cardBg(bool isDark) => isDark ? const Color(0xFF0F1530) : Colors.white;
@@ -355,7 +360,7 @@ class _MileageAnalyticsViewState extends ConsumerState<MileageAnalyticsView> {
         : null;
 
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: _cardBg(isDark),
         borderRadius: BorderRadius.circular(14),
@@ -408,7 +413,7 @@ class _MileageAnalyticsViewState extends ConsumerState<MileageAnalyticsView> {
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
           // Expense filter chips
           Wrap(
             spacing: 8,
@@ -436,7 +441,7 @@ class _MileageAnalyticsViewState extends ConsumerState<MileageAnalyticsView> {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           // Current month & previous month summary
           Row(
             children: [
@@ -459,10 +464,9 @@ class _MileageAnalyticsViewState extends ConsumerState<MileageAnalyticsView> {
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 8),
           if (!hasAnyData)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 28),
+            Expanded(
               child: Center(
                 child: Text(
                   'No expenses recorded for $_selectedYear.',
@@ -471,8 +475,7 @@ class _MileageAnalyticsViewState extends ConsumerState<MileageAnalyticsView> {
               ),
             )
           else
-            SizedBox(
-              height: 210,
+            Expanded(
               child: BarChart(
                 BarChartData(
                   maxY: yMax,
@@ -584,9 +587,9 @@ class _MileageAnalyticsViewState extends ConsumerState<MileageAnalyticsView> {
               ),
             ),
           if (selectedData != null) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: 6),
             Container(
-              padding: const EdgeInsets.all(10),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(
                 color: barColor.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(10),
@@ -651,7 +654,7 @@ class _MileageAnalyticsViewState extends ConsumerState<MileageAnalyticsView> {
         : (change >= 0 ? Colors.greenAccent : Colors.redAccent);
 
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: _cardBg(isDark),
         borderRadius: BorderRadius.circular(14),
@@ -668,7 +671,7 @@ class _MileageAnalyticsViewState extends ConsumerState<MileageAnalyticsView> {
               fontWeight: FontWeight.bold,
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
           // Time-range filter chips
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -690,7 +693,7 @@ class _MileageAnalyticsViewState extends ConsumerState<MileageAnalyticsView> {
               ],
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           // Summary values grid
           Row(
             children: [
@@ -724,7 +727,7 @@ class _MileageAnalyticsViewState extends ConsumerState<MileageAnalyticsView> {
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           Row(
             children: [
               Expanded(
@@ -757,10 +760,9 @@ class _MileageAnalyticsViewState extends ConsumerState<MileageAnalyticsView> {
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 8),
           if (points.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 28),
+            Expanded(
               child: Center(
                 child: Text(
                   'Complete at least two full-tank refills with odometer readings to view the mileage trend.',
@@ -770,9 +772,9 @@ class _MileageAnalyticsViewState extends ConsumerState<MileageAnalyticsView> {
               ),
             )
           else
-            SizedBox(
-              height: 210,
-              child: LineChart(
+            Expanded(
+              // room on the right for the last date under the axis
+              child: Padding(padding: const EdgeInsets.only(right: 14), child: LineChart(
                 LineChartData(
                   minY: minY,
                   maxY: maxY,
@@ -885,12 +887,12 @@ class _MileageAnalyticsViewState extends ConsumerState<MileageAnalyticsView> {
                 ),
                 duration: const Duration(milliseconds: 350),
                 curve: Curves.easeOutCubic,
-              ),
+              ),)
             ),
           if (selectedPoint != null) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: 6),
             Container(
-              padding: const EdgeInsets.all(10),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(
                 color: Colors.lightBlueAccent.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(10),
@@ -939,7 +941,7 @@ class _MileageAnalyticsViewState extends ConsumerState<MileageAnalyticsView> {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
           color: selected
               ? color.withValues(alpha: 0.25)
@@ -963,7 +965,7 @@ class _MileageAnalyticsViewState extends ConsumerState<MileageAnalyticsView> {
 
   Widget _miniMetric(String label, String value, Color color, bool isDark) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.09),
         borderRadius: BorderRadius.circular(10),
@@ -975,9 +977,8 @@ class _MileageAnalyticsViewState extends ConsumerState<MileageAnalyticsView> {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w700),
+            style: TextStyle(color: color, fontSize: 10.5, fontWeight: FontWeight.w700),
           ),
-          const SizedBox(height: 3),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,

@@ -134,7 +134,7 @@ class _LinkDialogState extends ConsumerState<LinkDialog> {
               style: const TextStyle(fontSize: 14),
             ),
             const SizedBox(height: 12),
-            const Text('Category', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: Colors.black54)),
+            Text('Category', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
             const SizedBox(height: 6),
             SizedBox(
               height: 32,

@@ -154,6 +154,8 @@ class _ExpenseDialogState extends ConsumerState<ExpenseDialog> {
                   alignment: Alignment.topLeft,
                   child: Material(
                     elevation: 4,
+                    // The theme's own dropdown colour, so the names show in dark mode too.
+                    color: Theme.of(context).colorScheme.surfaceContainerHigh,
                     borderRadius: BorderRadius.circular(8),
                     child: Container(
                       width: MediaQuery.of(context).size.width - 96,
@@ -168,7 +170,7 @@ class _ExpenseDialogState extends ConsumerState<ExpenseDialog> {
                             onTap: () => onSelected(option),
                             child: Padding(
                               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                              child: Text(option, style: const TextStyle(fontSize: 13, color: Colors.black87)),
+                              child: Text(option, style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurface)),
                             ),
                           );
                         },

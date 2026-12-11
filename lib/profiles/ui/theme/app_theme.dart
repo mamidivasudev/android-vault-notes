@@ -32,6 +32,7 @@ class AppTheme {
       seedColor: primaryColor,
       brightness: Brightness.dark,
       primary: const Color(0xFF3B82F6), // Vibrant blue for dark mode
+      onPrimary: Colors.white, // text on blue buttons; the generated one is near black
       surface: const Color(0xFF000000), // Pure OLED black
       onSurface: Colors.white,
     ),

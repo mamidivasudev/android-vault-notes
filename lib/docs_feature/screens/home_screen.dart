@@ -10,6 +10,7 @@ import '../utils/app_routes.dart';
 import 'document_form_screen.dart';
 import 'category_screen.dart';
 import 'settings_screen.dart';
+import '../../widgets/hide_on_scroll.dart';
 
 class DocsHomeScreen extends StatefulWidget {
   const DocsHomeScreen({super.key});
@@ -166,7 +167,7 @@ class _DocsHomeScreenState extends State<DocsHomeScreen> with SingleTickerProvid
           },
         ),
       ),
-      floatingActionButton: _buildFAB(context),
+      floatingActionButton: HideOnScroll(child: _buildFAB(context)),
     );
   }
 

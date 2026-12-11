@@ -497,10 +497,10 @@ class _JournalEditorState extends ConsumerState<_JournalEditor> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Flexible(
-                  child: Text(
-                    _when(_day),
-                    style: const TextStyle(fontSize: 16),
-                    overflow: TextOverflow.ellipsis,
+                  // shrinks to fit beside Clear and Save instead of being cut
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(_when(_day), style: const TextStyle(fontSize: 16)),
                   ),
                 ),
                 const Icon(Icons.arrow_drop_down),

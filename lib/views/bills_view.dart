@@ -198,19 +198,22 @@ class _BillsViewState extends ConsumerState<BillsView> {
                 builder: (dctx, setDialogState) {
                   // Loans end at the last EMI paid, not at this month, so an
                   // EMI still to be paid is not listed.
-                  final lastPaid = isCreditCard ? null : DateTime.tryParse('${bill.lastEmiPaidMonth}-01');
+                  final history = bill.emiHistory(now);
+                  final lastPaid = isCreditCard ? null : DateTime.tryParse('${history.lastOrNull?.cycle ?? bill.lastEmiPaidMonth}-01');
                   final end = lastPaid ?? now;
+                  final recorded = {for (final p in bill.payments) p.cycle};
+                  final hasEstimates = history.any((p) => !recorded.contains(p.cycle));
                   final money = NumberFormat.decimalPattern('en_IN');
                   List<({String month, String? details})> months = [];
                   for (int i = paidCount - 1; i >= 0; i--) {
                     final d = DateTime(end.year, end.month - i);
-                    final p = bill.payments.where((p) => p.cycle == billCycleKey(d)).firstOrNull;
+                    final p = history.where((p) => p.cycle == billCycleKey(d)).firstOrNull;
                     months.add((
                       month: DateFormat('MMM yyyy').format(d),
                       details: p == null
                           ? null
-                          : 'Paid ₹${money.format(p.amount)} on ${DateFormat('d MMM').format(p.date)}\n'
-                              'Interest ₹${money.format(p.interest)} · Principal ₹${money.format(p.principal)}\n'
+                          : 'EMI ₹${money.format(p.amount)}${recorded.contains(p.cycle) ? ' · paid on ${DateFormat('d MMM').format(p.date)}' : ' *'}\n'
+                              'Loan ₹${money.format(p.principal)} + Interest ₹${money.format(p.interest)}\n'
                               'Loan left ₹${money.format(p.balance)}',
                     ));
                   }
@@ -279,7 +282,7 @@ class _BillsViewState extends ConsumerState<BillsView> {
                                 style: TextStyle(color: Colors.grey),
                               ),
                             )
-                          else
+                          else ...[
                             Flexible(
                               child: SingleChildScrollView(
                                 child: Column(
@@ -308,6 +311,15 @@ class _BillsViewState extends ConsumerState<BillsView> {
                                 ),
                               ),
                             ),
+                            if (hasEstimates)
+                              const Padding(
+                                padding: EdgeInsets.only(top: 8),
+                                child: Text(
+                                  '* Worked out from your loan balance. The bank may differ a little.',
+                                  style: TextStyle(fontSize: 12, color: Colors.grey),
+                                ),
+                              ),
+                          ],
                         ],
                       ),
                     ),
@@ -487,14 +499,6 @@ class _BillsViewState extends ConsumerState<BillsView> {
                                                 ],
                                               ),
                                             ),
-                                          IconButton(
-                                            padding: EdgeInsets.zero,
-                                            constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
-                                            icon: Icon(Icons.info_outline, size: 18,
-                                                color: isDark ? Colors.grey.shade400 : Colors.grey.shade600),
-                                            tooltip: 'Paid Months',
-                                            onPressed: () => showPaidMonths(loan),
-                                          ),
                                         ],
                                       ),
                                     ],
@@ -574,6 +578,7 @@ class _BillsViewState extends ConsumerState<BillsView> {
                                       ),
                                     ],
                                   ),
+                                  ..._emiBreakdown(loan, isDark, () => showPaidMonths(loan)),
                                 ],
                               ),
                             );
@@ -727,28 +732,7 @@ class _BillsViewState extends ConsumerState<BillsView> {
 
 
   Future<void> _showMonthlyReport(List<Bill> allBills) async {
-    final currentCreditBills = allBills.where((b) => (b.type ?? 'Credit Card') == 'Credit Card').toList();
-    final currentLoanBills = allBills.where((b) => b.type == 'Loan').toList();
-    final currentCredit = currentCreditBills.fold<double>(0.0, (s, b) => s + b.amount);
-    final currentLoan = currentLoanBills.fold<double>(0.0, (s, b) => s + b.amount);
-    
-    final creditDetails = currentCreditBills.map((b) => <String, dynamic>{'title': b.title, 'amount': b.amount}).toList();
-    final loanDetails = currentLoanBills.map((b) => <String, dynamic>{'title': b.title, 'amount': b.amount}).toList();
-
-    final now = DateTime.now();
-    final existingReports = await ref.read(vaultServiceProvider).loadMonthlyReports();
-    final currentEntry = existingReports.where((r) => r['year'] == now.year && r['month'] == now.month);
-    final editedByHand = currentEntry.isNotEmpty && currentEntry.first['manual'] == true;
-    if (!editedByHand) {
-      await ref.read(vaultServiceProvider).addOrUpdateMonthlySnapshot(
-        now.year,
-        now.month,
-        currentCredit,
-        currentLoan,
-        creditDetails: creditDetails,
-        loanDetails: loanDetails,
-      );
-    }
+    await ref.read(vaultServiceProvider).saveCurrentMonthSnapshot(allBills);
     var reports = await ref.read(vaultServiceProvider).loadMonthlyReports();
     if (!context.mounted) return;
     try {
@@ -764,7 +748,7 @@ class _BillsViewState extends ConsumerState<BillsView> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: const [
-                Text('• The current month is automatically updated when you open this report (unless you edited it by hand).'),
+                Text('• The current month is automatically updated when you mark a bill as paid or open this report (unless you edited it by hand).'),
                 SizedBox(height: 6),
                 Text('• Use the edit (calendar) button to change any month\'s saved values.'),
                 SizedBox(height: 6),
@@ -1523,6 +1507,13 @@ class _BillsViewState extends ConsumerState<BillsView> {
                         const PopupMenuItem(value: 'txt', child: Text('Export as TXT')),
                       ],
                     ),
+                    IconButton(
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                      icon: Icon(Icons.close, color: isDark ? Colors.white54 : Colors.black45),
+                      tooltip: 'Close',
+                      onPressed: () => Navigator.pop(ctx),
+                    ),
                   ],
                 ),
               ),
@@ -1797,6 +1788,47 @@ class _BillsViewState extends ConsumerState<BillsView> {
         );
       }),
     );
+  }
+
+  /// "Paid so far" on the EMI report: how much of the EMIs went to the loan and
+  /// how much to interest, and the same split for the next EMI.
+  List<Widget> _emiBreakdown(Bill loan, bool isDark, VoidCallback onSeeMonths) {
+    String money(double v) => '₹${NumberFormat.decimalPattern('en_IN').format(v)}';
+    final history = loan.emiHistory();
+    final next = loan.nextLoanPayment(DateTime.now());
+    final principal = history.fold<double>(0, (s, p) => s + p.principal);
+    final interest = history.fold<double>(0, (s, p) => s + p.interest);
+    final loanColor = isDark ? Colors.green.shade400 : Colors.green.shade700;
+    final interestColor = isDark ? Colors.orange.shade300 : Colors.orange.shade800;
+    final textColor = isDark ? Colors.white70 : Colors.black87;
+
+    Widget row(String label, double value, {Color? color, bool bold = false}) {
+      final style = TextStyle(fontSize: 13, color: color ?? textColor, fontWeight: bold ? FontWeight.bold : FontWeight.w500);
+      return Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Row(children: [Expanded(child: Text(label, style: style)), Text(money(value), style: style)]),
+      );
+    }
+
+    return [
+      if (history.isNotEmpty) ...[
+        const Divider(height: 20),
+        row('EMIs paid so far', principal + interest, bold: true),
+        row('Went to loan', principal, color: loanColor),
+        row('Went to interest', interest, color: interestColor),
+      ],
+      if (next != null) ...[
+        const Divider(height: 20),
+        row('Next EMI', next.amount, bold: true),
+        row('Loan part', next.principal, color: loanColor),
+        row('Interest part', next.interest, color: interestColor),
+      ],
+      if ((loan.paidEmis ?? 0) > 0)
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton(onPressed: onSeeMonths, child: const Text('See every month')),
+        ),
+    ];
   }
 
   /// One of the named report buttons (Summary / EMIs / Monthly).
@@ -2140,6 +2172,11 @@ class _BillsViewState extends ConsumerState<BillsView> {
                                                       }
                                                     }
                                                   },
+                                                ),
+                                                IconButton(
+                                                  icon: Icon(Icons.close, size: 22, color: isDark ? Colors.white54 : Colors.black45),
+                                                  tooltip: 'Close',
+                                                  onPressed: () => Navigator.pop(ctx),
                                                 ),
                                               ],
                                             ),

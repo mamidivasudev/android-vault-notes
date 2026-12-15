@@ -2172,6 +2172,7 @@ class BillsNotifier extends Notifier<List<Bill>> {
         else b
     ];
     _save();
+    ref.read(vaultServiceProvider).saveCurrentMonthSnapshot(state, now: now);
     final bill = state.where((b) => b.id == id).firstOrNull;
     if (bill != null) NotificationService().scheduleBillNotificationsFor(bill, askPermission: false);
   }
@@ -2185,6 +2186,8 @@ class BillsNotifier extends Notifier<List<Bill>> {
         else b
     ];
     _save();
+    // Keeps the Monthly Report up to date without having to open it.
+    ref.read(vaultServiceProvider).saveCurrentMonthSnapshot(state, now: now);
     // No more "due in 2 days" reminders for a cycle that is already paid.
     final bill = state.where((b) => b.id == id).firstOrNull;
     if (bill != null) NotificationService().scheduleBillNotificationsFor(bill, askPermission: false);

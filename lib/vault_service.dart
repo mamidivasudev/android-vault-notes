@@ -540,6 +540,45 @@ class VaultService {
     });
   }
 
+  /// Saves this month's credit card and loan totals for the Monthly Report.
+  /// An EMI paid early (on the 28th for the 5th) goes under the month it is
+  /// for, so this month keeps its own figure. A month edited by hand is left
+  /// alone. Runs one at a time, so a quick "Mark as Paid" then UNDO always ends
+  /// with the latest figures.
+  Future<void> saveCurrentMonthSnapshot(List<Bill> bills, {DateTime? now}) async {
+    final when = now ?? DateTime.now();
+    await _synchronized('monthly_snapshot', () async {
+      final reports = await loadMonthlyReports();
+      final cards = bills.where((b) => (b.type ?? 'Credit Card') == 'Credit Card').toList();
+      final loans = bills.where((b) => b.type == 'Loan').toList();
+
+      void put(DateTime month, {bool early = false}) {
+        final index = reports.indexWhere((r) => r['year'] == month.year && r['month'] == month.month);
+        if (index >= 0 && reports[index]['manual'] == true) return;
+        final entry = <String, dynamic>{
+          if (early) 'early': true,
+          'year': month.year,
+          'month': month.month,
+          'credit': cards.fold<double>(0, (s, b) => s + b.amount),
+          'loan': loans.fold<double>(0, (s, b) => s + b.balanceForMonth(month)),
+          'creditDetails': [for (final b in cards) {'title': b.title, 'amount': b.amount}],
+          'loanDetails': [for (final b in loans) {'title': b.title, 'amount': b.balanceForMonth(month)}],
+          'savedAt': DateTime.now().toIso8601String(),
+        };
+        index >= 0 ? reports[index] = entry : reports.add(entry);
+      }
+
+      final thisMonth = DateTime(when.year, when.month);
+      final nextMonth = DateTime(when.year, when.month + 1);
+      // Dropped first so that UNDO of an early payment also clears its month.
+      reports.removeWhere((r) =>
+          r['early'] == true && DateTime(r['year'] as int, r['month'] as int).isAfter(thisMonth));
+      put(thisMonth);
+      if (loans.any((b) => b.payments.any((p) => p.cycle == billCycleKey(nextMonth)))) put(nextMonth, early: true);
+      await saveMonthlyReports(reports);
+    });
+  }
+
   Future<void> addOrUpdateMonthlySnapshot(
       int year,
       int month,

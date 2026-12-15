@@ -114,5 +114,44 @@ void main() {
       final reports = await service.loadMonthlyReports();
       expect(reports.single['manual'], isTrue);
     });
+
+    test('Paying a loan updates this month only, and UNDO puts it back', () async {
+      final jan = DateTime(2027, 1, 5);
+      final loan = Bill(title: 'Axis', type: 'Loan', dueDate: 5, amount: 820386, totalEmis: 60, paidEmis: 3, emiAmount: 18655, interestRate: 11, lastEmiPaidMonth: '2026-12');
+      await service.addOrUpdateMonthlySnapshot(2026, 12, 0, 820386);
+      final paid = loan.markedPaid(jan);
+      await service.saveCurrentMonthSnapshot([paid], now: jan);
+      var reports = await service.loadMonthlyReports();
+      expect([for (final r in reports) r['loan']], [820386, 809251]);
+      // Not awaited one by one: the last call must win.
+      await Future.wait([
+        service.saveCurrentMonthSnapshot([paid], now: jan),
+        service.saveCurrentMonthSnapshot([paid.markedUnpaid(jan)], now: jan),
+      ]);
+      reports = await service.loadMonthlyReports();
+      expect([for (final r in reports) r['loan']], [820386, 820386]);
+    });
+
+    test('An EMI paid early is saved under its own month', () async {
+      final loan = Bill(title: 'Axis', type: 'Loan', dueDate: 5, amount: 820386, totalEmis: 60, paidEmis: 3, emiAmount: 18655, interestRate: 11, lastEmiPaidMonth: '2026-12');
+      final jan = loan.markedPaid(DateTime(2027, 1, 5));
+      final late = DateTime(2027, 1, 28);
+      final early = jan.markedPaid(late);
+      Future<Map<int, dynamic>> saved() async => {for (final r in await service.loadMonthlyReports()) r['month'] as int: r['loan']};
+
+      await service.saveCurrentMonthSnapshot([early], now: late);
+      expect(await saved(), {1: 809251, 2: 798014});
+      await service.saveCurrentMonthSnapshot([early.markedUnpaid(late)], now: late);
+      expect(await saved(), {1: 809251});
+      await service.saveCurrentMonthSnapshot([early], now: late);
+      await service.saveCurrentMonthSnapshot([early], now: DateTime(2027, 2, 10));
+      expect(await saved(), {1: 809251, 2: 798014});
+    });
+
+    test('A month edited by hand is not overwritten', () async {
+      await service.addOrUpdateMonthlySnapshot(2027, 1, 10, 20, manual: true);
+      await service.saveCurrentMonthSnapshot([], now: DateTime(2027, 1, 5));
+      expect((await service.loadMonthlyReports()).single['loan'], 20);
+    });
   });
 }

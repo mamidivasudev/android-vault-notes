@@ -71,4 +71,24 @@ void main() {
     expect(b.payments.single.balance, 809251);
     expect(Bill.fromJson(loan().toJson()).payments, isEmpty);
   });
+
+  test('EMIs paid before the app recorded them are worked back', () {
+    final h = loan().emiHistory(DateTime(2026, 12, 15));
+    expect([for (final p in h) p.cycle], ['2026-10', '2026-11', '2026-12']);
+    expect([for (final p in h) p.balance], [842353, 831420, 820386]);
+    expect([for (final p in h) p.interest], [3008, 7722, 7621]);
+    expect(h.fold<double>(0, (s, p) => s + p.principal), 858000 - 820386);
+    expect(h.fold<double>(0, (s, p) => s + p.amount), 18655 * 3);
+  });
+
+  test('recorded EMIs follow the worked back ones, and UNDO removes them', () {
+    final paid = loan().markedPaid(january);
+    expect([for (final p in paid.emiHistory(january)) p.balance], [842353, 831420, 820386, 809251]);
+    expect([for (final p in paid.markedUnpaid(january).emiHistory(january)) p.cycle], ['2026-10', '2026-11', '2026-12']);
+  });
+
+  test('no split without an EMI amount, and none paid gives none', () {
+    expect(loan(paid: 0).emiHistory(january), isEmpty);
+    expect(Bill(title: 'x', type: 'Loan', dueDate: 5, amount: 100, paidEmis: 2).emiHistory(january), isEmpty);
+  });
 }

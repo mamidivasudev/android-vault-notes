@@ -749,6 +749,60 @@ extension LoanMaths on Bill {
       payments: payments.where((p) => p.cycle != cycle).toList(),
     );
   }
+
+  /// Every EMI paid so far, oldest first, split into principal and interest.
+  /// EMIs paid before the app recorded them are worked back from the balance;
+  /// those are not in [payments]. Empty when the loan details are missing.
+  List<LoanPayment> emiHistory([DateTime? when]) {
+    final emi = emiAmount ?? 0;
+    final paid = paidEmis ?? 0;
+    if (type != 'Loan' || emi <= 0 || paid <= 0) return const [];
+    final recorded = [...payments]..sort((a, b) => a.cycle.compareTo(b.cycle));
+    final missing = paid - recorded.length;
+    if (missing <= 0) return recorded;
+
+    // Month of the newest unrecorded EMI, and the balance it left behind.
+    final DateTime last;
+    double balance;
+    if (recorded.isNotEmpty) {
+      final first = DateTime.parse('${recorded.first.cycle}-01');
+      last = DateTime(first.year, first.month - 1);
+      balance = recorded.first.balance + recorded.first.principal;
+    } else {
+      final known = DateTime.tryParse('$lastEmiPaidMonth-01');
+      final current = DateTime.parse('${currentCycle(when)}-01');
+      last = known ?? DateTime(current.year, current.month - 1);
+      balance = amount;
+    }
+
+    final earlier = <LoanPayment>[];
+    for (var i = 0; i < missing; i++) {
+      final month = DateTime(last.year, last.month - i);
+      var before = ((balance + emi) / (1 + (interestRate ?? 0) / 1200)).roundToDouble();
+      // The first EMI starts from the full loan; its interest is often for
+      // fewer days than a month.
+      final total = totalLoanAmount;
+      if (i == missing - 1 && total != null && total >= balance && total - balance <= emi) before = total;
+      final principal = (before - balance).clamp(0.0, emi).toDouble();
+      earlier.add(LoanPayment(
+        cycle: billCycleKey(month),
+        date: billDueDate(month.year, month.month, dueDate),
+        amount: emi,
+        interest: emi - principal,
+        principal: principal,
+        balance: balance,
+      ));
+      balance = before;
+    }
+    return [...earlier.reversed, ...recorded];
+  }
+
+  /// Loan left at the end of [month]: an EMI paid early for a later month is
+  /// not taken off yet.
+  double balanceForMonth(DateTime month) {
+    final key = billCycleKey(month);
+    return payments.where((p) => p.cycle.compareTo(key) > 0).fold(amount, (sum, p) => sum + p.principal);
+  }
 }
 
 extension BillCycle on Bill {

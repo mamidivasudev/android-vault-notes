@@ -698,7 +698,23 @@ class ExpensesNotifier extends Notifier<List<Expense>> {
     }
     state = [...state, expense];
     _save();
+    await _updateLoan(null, expense);
     return true;
+  }
+
+  /// An EMI marked as paid or unpaid here is marked in Bills too.
+  Future<void> _updateLoan(Expense? before, Expense after) async {
+    if (before != null && before.type == after.type) return;
+    final bills = ref.read(billsProvider.notifier);
+    await bills._initFuture;
+    final loan = EmiTotals.loanFor(after.category, ref.read(billsProvider));
+    if (loan == null || !EmiTotals.isEmi(after, loan)) return;
+    if (after.type == 'In') {
+      final count = state.where((e) => e.type == 'In' && e.category == after.category && EmiTotals.isEmi(e, loan)).length;
+      await bills.setEmiPaid(loan.id, after.date, paid: true, paidInExpenses: count);
+    } else if (before?.type == 'In') {
+      await bills.setEmiPaid(loan.id, after.date, paid: false);
+    }
   }
 
   /// Renames a category on every expense in it with a single save.
@@ -752,11 +768,13 @@ class ExpensesNotifier extends Notifier<List<Expense>> {
 
   Future<void> updateExpense(Expense expense) async {
     await _initFuture;
+    final before = state.where((e) => e.id == expense.id).firstOrNull;
     state = [
       for (final e in state)
         if (e.id == expense.id) expense else e
     ];
     _save();
+    if (before != null) await _updateLoan(before, expense);
   }
 
   Future<void> toggleLock(String id) async {
@@ -2195,6 +2213,20 @@ class BillsNotifier extends Notifier<List<Bill>> {
     // No more "due in 2 days" reminders for a cycle that is already paid.
     final bill = state.where((b) => b.id == id).firstOrNull;
     if (bill != null) NotificationService().scheduleBillNotificationsFor(bill, askPermission: false);
+  }
+
+  /// The EMI due on [due] was marked as paid or unpaid in Expenses.
+  Future<void> setEmiPaid(String id, DateTime due, {required bool paid, int paidInExpenses = 0}) async {
+    await _initFuture;
+    final old = state.where((b) => b.id == id).firstOrNull;
+    if (old == null) return;
+    final bill = paid ? old.emiPaid(due, paidInExpenses: paidInExpenses) : old.emiUnpaid(due);
+    if (identical(bill, old)) return;
+    state = [for (final b in state) if (b.id == id) bill else b];
+    _save();
+    ref.read(vaultServiceProvider).saveCurrentMonthSnapshot(state, now: DateTime.now());
+    NotificationService().scheduleBillNotificationsFor(bill, askPermission: false);
+    refreshPaidStatus(); // an EMI of an earlier month does not cover this one
   }
 
   /// Puts back bills removed by [deleteBills] (used by Undo).

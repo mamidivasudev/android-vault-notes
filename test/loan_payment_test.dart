@@ -50,6 +50,42 @@ void main() {
     expect(b.amount, 798014);
   });
 
+  group('EMI marked in Expenses', () {
+    final february = DateTime(2027, 2, 5);
+
+    test('paid changes the loan the same as Mark as Paid in Bills, only once', () {
+      final b = loan().emiPaid(january);
+      expect(b.amount, 809251);
+      expect(b.paidEmis, 4);
+      expect(b.isPaidForCycle(DateTime(2027, 1, 12)), isTrue);
+      expect(identical(b.emiPaid(january), b), isTrue);
+      expect(loan().markedPaid(january).emiPaid(january, paidInExpenses: 4).payments.length, 1);
+    });
+
+    test('unpaid puts everything back', () {
+      final b = loan().emiPaid(january).emiUnpaid(january);
+      expect([b.amount, b.paidEmis, b.lastEmiPaidMonth, b.isPaid], [820386, 3, '2026-12', false]);
+      final two = loan().emiPaid(january).emiPaid(february).emiUnpaid(february);
+      expect([two.amount, two.paidEmis, two.lastEmiPaidMonth], [809251, 4, '2027-01']);
+    });
+
+    test('EMIs from before the app recorded them', () {
+      expect(loan().emiPaid(DateTime(2026, 11, 5), paidInExpenses: 3).paidEmis, 3);
+      expect(loan().emiUnpaid(DateTime(2026, 10, 5)).amount, 820386);
+      final december = loan().emiUnpaid(DateTime(2026, 12, 5));
+      expect([december.amount, december.paidEmis], [831420, 2]);
+      final again = december.emiPaid(DateTime(2026, 12, 5));
+      expect([again.amount, again.paidEmis], [820386, 3]);
+    });
+
+    test('a month paid late leaves the newer month paid', () {
+      final b = loan().emiPaid(february, paidInExpenses: 4).emiPaid(january, paidInExpenses: 5);
+      expect(b.paidEmis, 5);
+      expect(b.isPaidForCycle(february), isTrue);
+      expect(b.lastEmiPaidMonth, '2027-02');
+    });
+  });
+
   test('the last EMI pays only what is left', () {
     final b = loan(left: 10000, paid: 59).markedPaid(january);
     expect(b.amount, 0);

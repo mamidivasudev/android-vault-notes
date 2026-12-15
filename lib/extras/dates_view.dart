@@ -147,7 +147,7 @@ class _ImportantDatesViewState extends ConsumerState<ImportantDatesView> {
       final String trailing;
       var highlight = false;
       if (d.isHousehold) {
-        subtitle = 'Started using: ${longDate(d.startDate)}';
+        subtitle = ''; // see _householdDates
         trailing = _since(d.startDate);
       } else {
         final days = d.daysUntil(now);
@@ -170,6 +170,8 @@ class _ImportantDatesViewState extends ConsumerState<ImportantDatesView> {
         margin: const EdgeInsets.symmetric(vertical: 3),
         color: selected ? scheme.primary.withValues(alpha: 0.15) : highlight ? scheme.primary.withValues(alpha: 0.10) : null,
         child: ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+          horizontalTitleGap: 12,
           onTap: () => _selecting ? _toggle(d.id) : showDateEditor(context, ref, d),
           onLongPress: () => _selecting ? _toggle(d.id) : _startSelecting(d.id),
           leading: _selecting
@@ -188,35 +190,7 @@ class _ImportantDatesViewState extends ConsumerState<ImportantDatesView> {
           subtitle: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(subtitle, style: dateStyle),
-              if (d.isHousehold && d.remindOn != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        // Always one line; a little smaller when the date is long.
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            'Reminder: ${longDate(d.remindAt!)}, ${DateFormat('h:mm a').format(d.remindAt!)}',
-                            style: dateStyle,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        daysLeftText(d.remindOn!, now),
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800,
-                          color: d.remindAt!.isBefore(now) ? Colors.red : Colors.orange.shade800,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+              if (d.isHousehold) _householdDates(d, now, scheme) else Text(subtitle, style: dateStyle),
               // Notes as one light-blue line, like on expense cards.
               if (d.notes.isNotEmpty)
                 Padding(
@@ -301,6 +275,53 @@ Future<void> showDateEditor(BuildContext context, WidgetRef ref, ImportantDate? 
     isScrollControlled: true,
     showDragHandle: true,
     builder: (_) => _DateEditor(date: date, draft: draft),
+  );
+}
+
+/// "Started Date : 12th Nov 2026" and "Reminder Date : 23rd Dec 2026", with the
+/// dates lined up in bold and the days left on the right.
+Widget _householdDates(ImportantDate d, DateTime now, ColorScheme scheme) {
+  final remind = d.remindAt;
+  final label = TextStyle(fontSize: 13, color: scheme.onSurface.withValues(alpha: 0.65));
+  final bold = GoogleFonts.lexend(fontSize: 13, fontWeight: FontWeight.w700, color: scheme.onSurface);
+  TableRow row(String name, DateTime date) => TableRow(
+        children: [
+          Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: Text(name, style: label)),
+          Text('  :  ', style: label),
+          Text(longDate(date), style: bold),
+        ],
+      );
+  return Row(
+    crossAxisAlignment: CrossAxisAlignment.end,
+    children: [
+      Expanded(
+        // Both lines shrink together on a narrow phone.
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Table(
+            defaultColumnWidth: const IntrinsicColumnWidth(),
+            defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+            children: [
+              row('Started Date', d.startDate),
+              if (remind != null) row('Reminder Date', remind),
+            ],
+          ),
+        ),
+      ),
+      if (remind != null)
+        Padding(
+          padding: const EdgeInsets.only(left: 6, bottom: 2),
+          child: Text(
+            daysLeftText(remind, now),
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              color: remind.isBefore(now) ? Colors.red : Colors.orange.shade800,
+            ),
+          ),
+        ),
+    ],
   );
 }
 

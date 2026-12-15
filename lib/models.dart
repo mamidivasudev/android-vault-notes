@@ -750,7 +750,11 @@ extension LoanMaths on Bill {
   Bill markedUnpaid(DateTime when) {
     final cycle = currentCycle(when);
     final counted = lastEmiPaidMonth == cycle || paidCycle == cycle;
-    final undone = payments.where((p) => p.cycle == cycle).fold<double>(0, (sum, p) => sum + p.principal);
+    // An EMI from before the app recorded them is not in [payments]; its loan
+    // part is worked back, or paying it again would take it off twice.
+    final undone = (counted ? emiHistory(when) : payments)
+        .where((p) => p.cycle == cycle)
+        .fold<double>(0, (sum, p) => sum + p.principal);
     return copyWith(
       isPaid: false,
       lastPaidDate: null,
@@ -759,6 +763,42 @@ extension LoanMaths on Bill {
       amount: amount + undone,
       payments: payments.where((p) => p.cycle != cycle).toList(),
     );
+  }
+
+  /// The EMI of [due]'s month was marked as paid in Expenses. Unlike
+  /// [markedPaid] the month need not be the current one. Nothing changes when
+  /// that EMI is already counted.
+  ///
+  /// [paidInExpenses] is how many EMIs are paid there, this one included. The
+  /// months of EMIs the app never recorded are a guess, so a skipped month paid
+  /// late is only told apart by there being more paid EMIs than the loan has.
+  Bill emiPaid(DateTime due, {int paidInExpenses = 0}) {
+    final cycle = currentCycle(due);
+    if (payments.any((p) => p.cycle == cycle)) return this;
+    if (paidInExpenses <= (paidEmis ?? 0) && emiHistory(due).any((p) => p.cycle == cycle)) return this;
+    final newer = (paidCycle ?? '').compareTo(cycle) > 0;
+    final paid = markedPaid(due);
+    // An older month paid late leaves the newer month's status alone.
+    return newer ? paid.copyWith(isPaid: isPaid, lastPaidDate: lastPaidDate, lastEmiPaidMonth: lastEmiPaidMonth) : paid;
+  }
+
+  /// Reverses [emiPaid] when the EMI is marked as unpaid in Expenses.
+  Bill emiUnpaid(DateTime due) {
+    final cycle = currentCycle(due);
+    final history = emiHistory(due);
+    final isRecorded = payments.any((p) => p.cycle == cycle);
+    // Older EMIs the app never recorded stay part of the starting balance.
+    if (!isRecorded && (history.isEmpty || history.last.cycle != cycle)) return this;
+    if (history.last.cycle != cycle) {
+      final payment = payments.firstWhere((p) => p.cycle == cycle);
+      return copyWith(
+        paidEmis: (paidEmis ?? 1) - 1,
+        amount: amount + payment.principal,
+        payments: payments.where((p) => p.cycle != cycle).toList(),
+      );
+    }
+    final before = history.length > 1 ? history[history.length - 2].cycle : null;
+    return markedUnpaid(due).copyWith(lastEmiPaidMonth: before);
   }
 
   /// Every EMI paid so far, oldest first, split into principal and interest.
@@ -843,6 +883,11 @@ class EmiTotals {
         .firstOrNull;
   }
 
+  /// True for an EMI of [loan] (paid or not), false for anything else in its category.
+  static bool isEmi(Expense e, Bill loan) =>
+      (e.type == 'In' || e.type == kUnpaidEmi) &&
+      (_words(e.title).any((w) => w.startsWith('emi')) || e.amount == loan.emiAmount);
+
   /// For a category such as "Axis Loan EMI": one named "EMI" that shares a name
   /// with a loan in Bills ("Axis Personal Loan"). Null for any other category.
   ///
@@ -853,7 +898,7 @@ class EmiTotals {
     final loan = loanFor(category, bills);
     if (loan == null) return null;
 
-    final emis = entries.where((e) => e.type == 'In' && (_words(e.title).any((w) => w.startsWith('emi')) || e.amount == loan.emiAmount)).toList()
+    final emis = entries.where((e) => e.type == 'In' && isEmi(e, loan)).toList()
       ..sort((a, b) => a.date.compareTo(b.date));
     final known = loan.emiHistory();
     var left = known.isEmpty ? loan.amount : known.first.balance + known.first.principal;

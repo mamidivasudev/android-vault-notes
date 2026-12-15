@@ -910,7 +910,9 @@ void showExpenseOptions(BuildContext context, WidgetRef ref, Expense exp) {
                   notifier.updateExpense(exp.copyWith(type: isUnpaid ? 'In' : kUnpaidEmi));
                   showTopToast(
                     context,
-                    isUnpaid ? '${exp.title} marked as paid' : '${exp.title} marked as unpaid',
+                    EmiTotals.loanFor(exp.category, ref.read(billsProvider)) != null
+                        ? '${exp.title} ${isUnpaid ? 'paid' : 'unpaid'} · Bills updated'
+                        : '${exp.title} marked as ${isUnpaid ? 'paid' : 'unpaid'}',
                     actionLabel: 'UNDO',
                     onAction: () => notifier.updateExpense(exp),
                   );

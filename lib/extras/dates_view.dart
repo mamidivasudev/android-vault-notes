@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
 import '../notification_service.dart';
@@ -7,6 +8,7 @@ import '../widgets/top_toast.dart';
 import 'extras_models.dart';
 import 'extras_store.dart';
 import 'extras_widgets.dart';
+import '../utils/date_text.dart';
 import '../utils/voice_parsers.dart';
 import '../widgets/voice_mic.dart';
 
@@ -135,16 +137,17 @@ class _ImportantDatesViewState extends ConsumerState<ImportantDatesView> {
     }
     final yearly = all.where((d) => !d.isHousehold).toList()..sort((a, b) => a.daysUntil(now).compareTo(b.daysUntil(now)));
 
+    // The name is big and bold; the dates under it are smaller and grey.
+    final nameStyle = GoogleFonts.lexend(fontSize: 17, fontWeight: FontWeight.w700, color: scheme.onSurface);
+    final dateStyle = TextStyle(fontSize: 13, color: scheme.onSurface.withValues(alpha: 0.65));
+
     Widget tile(ImportantDate d) {
       final selected = _selected.contains(d.id);
       final String subtitle;
       final String trailing;
       var highlight = false;
       if (d.isHousehold) {
-        subtitle = [
-          'Since ${DateFormat('d MMM yyyy').format(d.startDate)}',
-          if (d.remindOn != null) 'Reminder ${DateFormat('d MMM yyyy').format(d.remindOn!)}',
-        ].join('\n'); // one per line
+        subtitle = 'Started using: ${longDate(d.startDate)}';
         trailing = _since(d.startDate);
       } else {
         final days = d.daysUntil(now);
@@ -172,11 +175,48 @@ class _ImportantDatesViewState extends ConsumerState<ImportantDatesView> {
           leading: _selecting
               ? Checkbox(value: selected, onChanged: (_) => _toggle(d.id))
               : Text(_emoji(d.type), style: const TextStyle(fontSize: 28)),
-          title: Text(d.title, style: const TextStyle(fontWeight: FontWeight.w700)),
+          title: d.isHousehold
+              // The time goes beside the name, so the long lines below fit.
+              ? Row(
+                  children: [
+                    Expanded(child: Text(d.title, style: nameStyle)),
+                    const SizedBox(width: 8),
+                    Text(trailing, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: scheme.primary)),
+                  ],
+                )
+              : Text(d.title, style: nameStyle),
           subtitle: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(subtitle),
+              Text(subtitle, style: dateStyle),
+              if (d.isHousehold && d.remindOn != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        // Always one line; a little smaller when the date is long.
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            'Reminder: ${longDate(d.remindAt!)}, ${DateFormat('h:mm a').format(d.remindAt!)}',
+                            style: dateStyle,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        daysLeftText(d.remindOn!, now),
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color: d.remindAt!.isBefore(now) ? Colors.red : Colors.orange.shade800,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               // Notes as one light-blue line, like on expense cards.
               if (d.notes.isNotEmpty)
                 Padding(
@@ -190,7 +230,7 @@ class _ImportantDatesViewState extends ConsumerState<ImportantDatesView> {
                 ),
             ],
           ),
-          trailing: Text(trailing, style: TextStyle(fontWeight: FontWeight.w800, color: scheme.primary)),
+          trailing: d.isHousehold ? null : Text(trailing, style: TextStyle(fontWeight: FontWeight.w800, color: scheme.primary)),
         ),
       );
     }
@@ -285,7 +325,7 @@ class _DateEditorState extends ConsumerState<_DateEditor> {
   // Off for new dates: the picker starts on today, so its year is usually not the real birth year.
   late bool _knowYear = _start != null && _start!.year != null;
   late bool _dayBefore = widget.date?.remindDayBefore ?? true;
-  late DateTime? _remindOn = _start?.remindOn;
+  late DateTime? _remindOn = _start?.remindAt;
 
   @override
   void dispose() {
@@ -299,6 +339,12 @@ class _DateEditorState extends ConsumerState<_DateEditor> {
     final picked = _picked;
     if (title.isEmpty || picked == null) {
       showTopToast(context, 'Enter a name and pick the date', icon: Icons.info, color: kToastBlue);
+      return;
+    }
+    // A reminder that has already passed would never come. An old one that was not changed can stay.
+    final remind = _category.since ? _remindOn : null;
+    if (remind != null && remind != widget.date?.remindAt && !remind.isAfter(DateTime.now())) {
+      _showPastReminder();
       return;
     }
     // Changing a saved date asks first.
@@ -324,6 +370,37 @@ class _DateEditorState extends ConsumerState<_DateEditor> {
     Navigator.pop(context);
   }
 
+  void _showPastReminder() =>
+      showTopToast(context, 'Time is over. Pick a later time', icon: Icons.info, color: kToastBlue);
+
+  /// The date was picked: ask the time too. 9 AM unless another time was set.
+  Future<void> _setReminderDate(DateTime? day) async {
+    if (day == null) {
+      setState(() => _remindOn = null);
+      return;
+    }
+    final old = _remindOn;
+    setState(() => _remindOn = DateTime(day.year, day.month, day.day, old?.hour ?? 9, old?.minute ?? 0));
+    await _pickReminderTime();
+  }
+
+  Future<void> _pickReminderTime() async {
+    final on = _remindOn;
+    if (on == null) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(on),
+      helpText: 'Reminder time',
+    );
+    if (!mounted) return;
+    // One second past midnight, because exactly midnight means "no time saved".
+    final at = time == null
+        ? on
+        : DateTime(on.year, on.month, on.day, time.hour, time.minute, time.hour == 0 && time.minute == 0 ? 1 : 0);
+    setState(() => _remindOn = at);
+    if (!at.isAfter(DateTime.now())) _showPastReminder();
+  }
+
   Future<void> _delete() async {
     final d = widget.date!;
     if (!await confirmYesNo(context, 'Delete?', 'Delete ${d.title}?')) return;
@@ -343,7 +420,7 @@ class _DateEditorState extends ConsumerState<_DateEditor> {
     final gap = start == null || remind == null ? null : DateUtils.dateOnly(remind).difference(DateUtils.dateOnly(start)).inDays;
     setState(() {
       _picked = today;
-      if (gap != null) _remindOn = today.add(Duration(days: gap));
+      if (gap != null) _remindOn = DateTime(today.year, today.month, today.day + gap, remind!.hour, remind.minute, remind.second);
     });
     showTopToast(context, 'Set to today — tap Update to save', icon: Icons.restart_alt, color: kToastBlue);
   }
@@ -381,7 +458,7 @@ class _DateEditorState extends ConsumerState<_DateEditor> {
                       contentPadding: EdgeInsets.zero,
                       value: true,
                       title: Text('Counts days since'),
-                      subtitle: Text('Like Household: "Since 12 Nov · 4 days"'),
+                      subtitle: Text('Like Household: "Started using 12 Nov · 4 days"'),
                     ),
                   ],
                 ),
@@ -474,11 +551,30 @@ class _DateEditorState extends ConsumerState<_DateEditor> {
             label: 'Reminder date (optional)',
             value: _remindOn,
             clearable: true,
-            onChanged: (d) => setState(() => _remindOn = d),
+            firstDate: DateUtils.dateOnly(DateTime.now()),
+            onChanged: _setReminderDate,
           ),
+          if (_remindOn != null) ...[
+            const SizedBox(height: 12),
+            InkWell(
+              borderRadius: BorderRadius.circular(4),
+              onTap: _pickReminderTime,
+              child: InputDecorator(
+                decoration: const InputDecoration(
+                  labelText: 'Reminder time',
+                  border: OutlineInputBorder(),
+                  suffixIcon: Icon(Icons.access_time, size: 18),
+                ),
+                child: Text(DateFormat('h:mm a').format(_remindOn!)),
+              ),
+            ),
+          ],
           Padding(
             padding: const EdgeInsets.only(top: 4, left: 4),
-            child: Text('A notification at 9 AM on this day',
+            child: Text(
+                _remindOn == null
+                    ? 'Pick a date and time to get a notification'
+                    : 'Notification on ${longDate(_remindOn!)} at ${DateFormat('h:mm a').format(_remindOn!)}',
                 style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6))),
           ),
         ],

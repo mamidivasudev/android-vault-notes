@@ -212,6 +212,17 @@ class Expense {
       );
 }
 
+/// [Expense.type] of an EMI still to be paid. Not 'In' or 'Out', so it is left
+/// out of every total until it is marked as paid.
+const String kUnpaidEmi = 'Unpaid';
+
+extension EmiMonth on Expense {
+  /// An unpaid EMI of a later month. EMIs are auto debited, so one can be
+  /// marked as paid only from the 1st of its own month.
+  bool isFutureEmi([DateTime? now]) =>
+      type == kUnpaidEmi && DateTime(date.year, date.month).isAfter(now ?? DateTime.now());
+}
+
 class LinkItem {
   final String id;
   final String title;
@@ -802,6 +813,73 @@ extension LoanMaths on Bill {
   double balanceForMonth(DateTime month) {
     final key = billCycleKey(month);
     return payments.where((p) => p.cycle.compareTo(key) > 0).fold(amount, (sum, p) => sum + p.principal);
+  }
+}
+
+/// Interest and loan parts of the EMIs entered in an Expenses category.
+class EmiTotals {
+  /// Ids of the entries that were counted as EMIs.
+  final Set<String> emiIds;
+  final double totalLoan;
+  final double interest;
+  final double principal;
+  final double loanLeft;
+
+  /// Everything paid: loan part and interest part together.
+  double get totalPaid => interest + principal;
+
+  const EmiTotals({this.emiIds = const {}, required this.totalLoan, required this.interest, required this.principal, required this.loanLeft});
+
+  static Set<String> _words(String text) =>
+      text.toLowerCase().split(RegExp('[^a-z0-9]+')).where((w) => w.isNotEmpty).toSet();
+
+  /// The loan in Bills that [category] holds the EMIs of, if any.
+  static Bill? loanFor(String category, List<Bill> bills) {
+    final names = _words(category);
+    if (!names.contains('emi') && !names.contains('emis')) return null;
+    const common = {'emi', 'emis', 'loan', 'loans', 'personal', 'home', 'car', 'bike', 'gold', 'bank', 'my'};
+    return bills
+        .where((b) => b.type == 'Loan' && _words(b.title).difference(common).intersection(names).isNotEmpty)
+        .firstOrNull;
+  }
+
+  /// For a category such as "Axis Loan EMI": one named "EMI" that shares a name
+  /// with a loan in Bills ("Axis Personal Loan"). Null for any other category.
+  ///
+  /// Only the EMI entries ("In") are read, so interest typed by hand is never
+  /// counted twice. EMIs the loan already has use its split; a newer one is
+  /// worked out from the loan left.
+  static EmiTotals? forCategory(String category, List<Expense> entries, List<Bill> bills) {
+    final loan = loanFor(category, bills);
+    if (loan == null) return null;
+
+    final emis = entries.where((e) => e.type == 'In' && (_words(e.title).any((w) => w.startsWith('emi')) || e.amount == loan.emiAmount)).toList()
+      ..sort((a, b) => a.date.compareTo(b.date));
+    final known = loan.emiHistory();
+    var left = known.isEmpty ? loan.amount : known.first.balance + known.first.principal;
+    double interest = 0, principal = 0;
+    for (var i = 0; i < emis.length; i++) {
+      final double part;
+      if (i < known.length) {
+        part = known[i].principal;
+        interest += known[i].interest;
+        left = known[i].balance;
+      } else {
+        final due = (left * (loan.interestRate ?? 0) / 1200).roundToDouble();
+        final paidInterest = due.clamp(0.0, emis[i].amount).toDouble();
+        part = (emis[i].amount - paidInterest).clamp(0.0, left).toDouble();
+        interest += paidInterest;
+        left -= part;
+      }
+      principal += part;
+    }
+    return EmiTotals(
+      emiIds: {for (final e in emis) e.id},
+      totalLoan: loan.totalLoanAmount ?? left + principal,
+      interest: interest,
+      principal: principal,
+      loanLeft: left,
+    );
   }
 }
 

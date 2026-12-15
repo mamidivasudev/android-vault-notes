@@ -2393,7 +2393,7 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
             icon: Icons.event_outlined, color: const Color(0xFF8B5CF6),
             title: d.title,
             subtitle: d.isHousehold
-                ? 'Since ${DateFormat('d MMM yyyy').format(d.startDate)}'
+                ? 'Started using ${DateFormat('d MMM yyyy').format(d.startDate)}'
                 : '${d.type} · ${DateFormat('d MMMM').format(d.inYear(DateTime.now().year))}',
             badge: 'DATE',
             onTap: () {

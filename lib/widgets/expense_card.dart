@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import '../models.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers.dart';
+import '../utils/date_text.dart';
 
 class ExpenseCard extends ConsumerWidget {
   final Expense expense;
@@ -14,6 +16,9 @@ class ExpenseCard extends ConsumerWidget {
   final VoidCallback onMorePressed;
   final Widget? trailing;
 
+  /// Shown as a loan EMI: a tick and a "Paid" label instead of the In arrow.
+  final bool isEmi;
+
   const ExpenseCard({
     super.key,
     required this.expense,
@@ -24,6 +29,7 @@ class ExpenseCard extends ConsumerWidget {
     this.onCheckboxChanged,
     required this.onMorePressed,
     this.trailing,
+    this.isEmi = false,
   });
 
   @override
@@ -31,17 +37,19 @@ class ExpenseCard extends ConsumerWidget {
     final currencyFormatter = NumberFormat.decimalPattern('en_IN');
     final isDark = Theme.of(context).brightness == Brightness.dark;
     
-    final color = expense.type == 'In'
+    final isUnpaid = expense.type == kUnpaidEmi;
+    final isFuture = expense.isFutureEmi();
+    final color = isFuture ? Colors.blueGrey : isUnpaid ? Colors.orange.shade800 : expense.type == 'In'
         ? Colors.green
         : (expense.type == 'Out' ? Colors.red : Colors.blueGrey);
         
-    final bgColor = expense.type == 'In'
+    final bgColor = isFuture ? Colors.blueGrey.withValues(alpha: 0.14) : isUnpaid ? Colors.orange.withValues(alpha: 0.14) : expense.type == 'In'
         ? (isDark ? Colors.green.withOpacity(0.15) : Colors.green[50])
         : (expense.type == 'Out' ? (isDark ? Colors.red.withOpacity(0.15) : Colors.red[50]) : (isDark ? Colors.blueGrey.withOpacity(0.15) : Colors.blueGrey[50]));
         
     final baseFontSize = ref.watch(fontSizeProvider);
 
-    return Card(
+    final card = Card(
       margin: const EdgeInsets.only(bottom: 8),
       elevation: isSelected ? 4 : 0,
       color: isSelected
@@ -83,11 +91,17 @@ class ExpenseCard extends ConsumerWidget {
                     shape: BoxShape.circle,
                   ),
                   child: Icon(
-                    expense.type == 'In'
-                        ? Icons.arrow_upward
-                        : (expense.type == 'Out'
-                              ? Icons.arrow_downward
-                              : Icons.remove),
+                    isFuture
+                        ? Icons.event_busy // a calendar with a cross
+                        : isUnpaid
+                        ? Icons.schedule
+                        : isEmi
+                        ? Icons.check
+                        : expense.type == 'In'
+                            ? Icons.arrow_upward
+                            : (expense.type == 'Out'
+                                  ? Icons.arrow_downward
+                                  : Icons.remove),
                     color: color,
                     size: 18,
                   ),
@@ -107,6 +121,8 @@ class ExpenseCard extends ConsumerWidget {
                                       : expense.title)
                                 : expense.title,
                             style: TextStyle(
+                              // EMI names use the real bold font, to stand out from the date below.
+                              fontFamily: isEmi || isUnpaid ? GoogleFonts.lexend(fontWeight: FontWeight.w700).fontFamily : null,
                               fontWeight: FontWeight.bold,
                               fontSize: baseFontSize,
                               color: isDark ? Colors.white : const Color(0xFF1E293B),
@@ -120,13 +136,29 @@ class ExpenseCard extends ConsumerWidget {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          DateFormat('d MMM').format(expense.date),
-                          style: TextStyle(
-                            color: isDark ? Colors.white60 : Colors.grey[500],
-                            fontSize: baseFontSize,
+                        if (isEmi || isUnpaid)
+                          // Shrinks a little on a narrow phone, so the year always shows.
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              longDate(expense.date),
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: baseFontSize - 2,
+                                letterSpacing: 0,
+                                color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF475569),
+                              ),
+                            ),
+                          )
+                        else
+                          Text(
+                            DateFormat('d MMM').format(expense.date),
+                            style: TextStyle(
+                              color: isDark ? Colors.white60 : Colors.grey[500],
+                              fontSize: baseFontSize,
+                            ),
                           ),
-                        ),
 
                         if (expense.note != null &&
                             expense.note!.isNotEmpty) ...[
@@ -157,6 +189,19 @@ class ExpenseCard extends ConsumerWidget {
                   letterSpacing: -0.5,
                 ),
               ),
+              if ((isEmi || isUnpaid) && !isSelectionMode)
+                Container(
+                  margin: const EdgeInsets.only(left: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: bgColor,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    isFuture ? 'Future' : isUnpaid ? 'Unpaid' : '✓ Paid',
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: color),
+                  ),
+                ),
               if (!isSelectionMode)
                 Row(
                   mainAxisSize: MainAxisSize.min,
@@ -202,5 +247,6 @@ class ExpenseCard extends ConsumerWidget {
         ),
       ),
     );
+    return isFuture ? Opacity(opacity: 0.6, child: card) : card;
   }
 }

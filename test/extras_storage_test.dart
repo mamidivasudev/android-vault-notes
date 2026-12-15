@@ -39,6 +39,8 @@ void main() {
     expect(back.map((d) => d.title), ['Gas', 'My Birthday']);
     expect(back.first.isHousehold, isTrue);
     expect(back.first.remindOn, DateTime(2026, 12, 16));
+    expect(back.first.remindAt, DateTime(2026, 12, 16, 9)); // saved without a time: 9 AM
+    expect(ImportantDate.reminderTime(DateTime(2026, 12, 16, 18, 30)), DateTime(2026, 12, 16, 18, 30));
     expect(back.last.year, 1995);
   });
 

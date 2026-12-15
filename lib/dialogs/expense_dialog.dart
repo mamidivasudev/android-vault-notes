@@ -24,6 +24,18 @@ class _ExpenseDialogState extends ConsumerState<ExpenseDialog> {
   late String _selectedCategory;
   late String _type;
   late DateTime _selectedDate;
+  bool _typeChosen = false;
+
+  /// The loan whose EMIs the chosen category holds; null for other categories.
+  Bill? get _loan => EmiTotals.loanFor(_selectedCategory, ref.read(billsProvider));
+
+  /// A new entry of an EMI category is Paid, or Unpaid when its date is ahead,
+  /// until one of the two is tapped. Unpaid means nothing anywhere else.
+  String get _effectiveType {
+    if (_loan == null) return _type == kUnpaidEmi ? 'NA' : _type;
+    if (widget.expense != null || _typeChosen) return _type;
+    return _selectedDate.isAfter(DateTime.now()) ? kUnpaidEmi : 'In';
+  }
 
   @override
   void initState() {
@@ -35,6 +47,28 @@ class _ExpenseDialogState extends ConsumerState<ExpenseDialog> {
       _titleController.text = widget.expense!.title;
       _amountController.text = NumberFormat.decimalPattern('en_IN').format(widget.expense!.amount);
       _noteController.text = widget.expense!.note ?? '';
+    } else {
+      _suggestNextEmi();
+    }
+  }
+
+  /// Fills in the next EMI of a loan's category, so a year of EMIs is only a
+  /// matter of saving each one.
+  void _suggestNextEmi() {
+    final loan = _loan;
+    if (loan == null) return;
+    final emis = ref
+        .read(expensesProvider)
+        .where((e) => e.category == _selectedCategory && (e.type == 'In' || e.type == kUnpaidEmi))
+        .toList()
+      ..sort((a, b) => a.date.compareTo(b.date));
+    _titleController.text = 'EMI ${emis.length + 1}';
+    if ((loan.emiAmount ?? 0) > 0) {
+      _amountController.text = NumberFormat.decimalPattern('en_IN').format(loan.emiAmount);
+    }
+    if (emis.isNotEmpty) {
+      final last = emis.last.date;
+      _selectedDate = billDueDate(last.year, last.month + 1, loan.dueDate);
     }
   }
 
@@ -244,7 +278,7 @@ class _ExpenseDialogState extends ConsumerState<ExpenseDialog> {
                             const Icon(Icons.calendar_today, size: 16, color: Color(0xFF1D63D2)),
                             const SizedBox(width: 6),
                             Text(
-                              "${_selectedDate.day} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][_selectedDate.month-1]}",
+                              "${_selectedDate.day} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][_selectedDate.month-1]}${_loan != null ? ' ${_selectedDate.year}' : ''}",
                               style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
                             ),
                           ],
@@ -301,13 +335,19 @@ class _ExpenseDialogState extends ConsumerState<ExpenseDialog> {
             ),
             const SizedBox(height: 8),
             Row(
-              children: [
-                _typeButton('In', 'In', Colors.green),
-                const SizedBox(width: 6),
-                _typeButton('Out', 'Out', Colors.red),
-                const SizedBox(width: 6),
-                _typeButton('NA', 'None', Colors.grey),
-              ],
+              children: _loan != null
+                  ? [
+                      _typeButton('In', 'Paid', Colors.green),
+                      const SizedBox(width: 6),
+                      _typeButton(kUnpaidEmi, 'Unpaid', Colors.orange.shade800),
+                    ]
+                  : [
+                      _typeButton('In', 'In', Colors.green),
+                      const SizedBox(width: 6),
+                      _typeButton('Out', 'Out', Colors.red),
+                      const SizedBox(width: 6),
+                      _typeButton('NA', 'None', Colors.grey),
+                    ],
             ),
             const SizedBox(height: 8),
           ],
@@ -333,12 +373,15 @@ class _ExpenseDialogState extends ConsumerState<ExpenseDialog> {
   }
 
   Widget _typeButton(String type, String label, Color color) {
-    final isSelected = _type == type;
+    final isSelected = _effectiveType == type;
     return Expanded(
       child: InkWell(
         onTap: () {
           FocusScope.of(context).unfocus();
-          setState(() => _type = type);
+          setState(() {
+            _type = type;
+            _typeChosen = true;
+          });
         },
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 8),
@@ -378,11 +421,17 @@ class _ExpenseDialogState extends ConsumerState<ExpenseDialog> {
       return;
     }
 
+    // A later month's EMI can't be saved as paid (it is auto debited).
+    if (_loan != null && _effectiveType == 'In' && DateTime(_selectedDate.year, _selectedDate.month).isAfter(DateTime.now())) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('This is a future month. Select Unpaid')));
+      return;
+    }
+
     final newExpense = Expense(
       id: widget.expense?.id,
       title: title,
       amount: amount,
-      type: _type,
+      type: _effectiveType,
       category: _selectedCategory,
       note: note.isEmpty ? null : note,
       date: _selectedDate,

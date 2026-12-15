@@ -145,17 +145,27 @@ class DateField extends StatelessWidget {
   final DateTime? value;
   final ValueChanged<DateTime?> onChanged;
   final bool clearable;
-  const DateField({super.key, required this.label, required this.value, required this.onChanged, this.clearable = false});
+  final DateTime? firstDate; // earlier days can't be picked
+  const DateField({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.onChanged,
+    this.clearable = false,
+    this.firstDate,
+  });
 
   @override
   Widget build(BuildContext context) {
     return InkWell(
       borderRadius: BorderRadius.circular(4),
       onTap: () async {
+        final first = firstDate ?? DateTime(1900);
+        final start = value ?? DateTime.now();
         final picked = await showDatePicker(
           context: context,
-          initialDate: value ?? DateTime.now(),
-          firstDate: DateTime(1900),
+          initialDate: start.isBefore(first) ? first : start,
+          firstDate: first,
           lastDate: DateTime(2200),
         );
         if (picked != null) onChanged(picked);

@@ -1871,18 +1871,6 @@ class _BillsViewState extends ConsumerState<BillsView> {
     return '${bill.title} ($type)';
   }
 
-  /// "EMI ₹18,655 · 3/60 paid" for a loan; null when neither is known.
-  String? _emiLine(Bill bill) {
-    if (bill.type != 'Loan') return null;
-    final emi = bill.emiAmount ?? 0;
-    final total = bill.totalEmis ?? 0;
-    final parts = [
-      if (emi > 0) 'EMI ₹${NumberFormat.decimalPattern('en_IN').format(emi)}',
-      if (total > 0) '${bill.paidEmis ?? 0}/$total paid',
-    ];
-    return parts.isEmpty ? null : parts.join(' · ');
-  }
-
   Future<void> _markBillAsPaid(Bill bill) async {
     final notifier = ref.read(billsProvider.notifier);
     await notifier.markAsPaid(bill.id);
@@ -2752,6 +2740,39 @@ class _BillsViewState extends ConsumerState<BillsView> {
     );
   }
 
+  /// The lines of a loan card, label on the left and value on the right.
+  List<Widget> _loanRows(Bill bill, String statusText, Color statusColor, bool isDark) {
+    String money(double v) => '₹${NumberFormat.decimalPattern('en_IN').format(v)}';
+    final plain = isDark ? Colors.white70 : Colors.black87;
+    final total = bill.totalEmis ?? 0;
+    final paid = bill.paidEmis ?? 0;
+
+    Widget row(String label, String value, {Color? color}) => Padding(
+          padding: const EdgeInsets.only(top: 5),
+          child: Row(
+            children: [
+              Expanded(child: Text(label, style: TextStyle(fontSize: 13, color: isDark ? Colors.white60 : Colors.black54))),
+              const SizedBox(width: 8),
+              Text(value, style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: color ?? plain)),
+            ],
+          ),
+        );
+
+    return [
+      if ((bill.totalLoanAmount ?? 0) > 0) row('Total loan', money(bill.totalLoanAmount!)),
+      if ((bill.totalLoanAmount ?? 0) > bill.amount)
+        row('Loan paid', money(bill.totalLoanAmount! - bill.amount), color: isDark ? Colors.green.shade400 : Colors.green.shade700),
+      row('Loan left', money(bill.amount), color: isDark ? Colors.red.shade300 : Colors.red.shade700),
+      if (bill.interestRate != null)
+        row('Interest rate', '${bill.interestRate}% p.a.', color: isDark ? Colors.orange.shade300 : Colors.orange.shade800),
+      if ((bill.emiAmount ?? 0) > 0)
+        row('Monthly EMI', money(bill.emiAmount!), color: isDark ? Colors.blue.shade200 : const Color(0xFF1D63D2)),
+      if (total > 0) row('EMIs left', '${(total - paid).clamp(0, total)} ($paid/$total paid)'),
+      row('Due on', '${bill.dueDate}${_getSuffix(bill.dueDate)}'),
+      row('EMI status', statusText, color: statusColor),
+    ];
+  }
+
   Widget _buildBillCard(Bill bill, bool isDark) {
     final daysLeft = _daysUntil(bill.dueDate);
     final isOverdue = daysLeft == 0 && !bill.isPaid;
@@ -2760,6 +2781,9 @@ class _BillsViewState extends ConsumerState<BillsView> {
     final selectedBills = ref.watch(selectedBillsProvider);
     final isSelected = selectedBills.contains(bill.id);
     final isSelectionMode = selectedBills.isNotEmpty || ref.watch(isSelectionModeProvider);
+
+    // A loan card is tall, so its icon and bell line up with the name.
+    final isLoan = bill.type == 'Loan';
 
     Color statusColor;
     String statusText;
@@ -2811,6 +2835,7 @@ class _BillsViewState extends ConsumerState<BillsView> {
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Row(
+            crossAxisAlignment: isLoan ? CrossAxisAlignment.start : CrossAxisAlignment.center,
             children: [
               if (isSelectionMode)
                 Padding(
@@ -2838,72 +2863,47 @@ class _BillsViewState extends ConsumerState<BillsView> {
                 )
               else
                 Container(
-                  padding: const EdgeInsets.all(12),
+                  padding: EdgeInsets.all(isLoan ? 6 : 12),
                   decoration: BoxDecoration(
                       color: statusColor.withOpacity(0.1),
                       shape: BoxShape.circle),
                   child: Icon(Icons.receipt_long,
-                      color: statusColor, size: 24),
+                      color: statusColor, size: isLoan ? 20 : 24),
                 ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            _cardTitle(bill),
-                            style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.bold,
-                                color: isDark
-                                    ? Colors.white
-                                    : Colors.black87),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Icon(
-                            bill.reminderEnabled
-                                ? Icons.notifications_active
-                                : Icons.notifications_off,
-                            size: 14,
-                            color: bill.reminderEnabled
-                                ? Colors.orange
-                                : Colors.grey),
-                      ],
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                        'Due on the ${bill.dueDate}${_getSuffix(bill.dueDate)}',
+                    Padding(
+                      padding: EdgeInsets.only(top: isLoan ? 6 : 0),
+                      child: Text(
+                        _cardTitle(bill),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                            fontSize: 12,
-                            color: isDark
-                                ? Colors.white54
-                                : Colors.black54)),
-                    const SizedBox(height: 3),
-                    Text(statusText,
-                        style: TextStyle(
-                            fontSize: 12,
+                            fontSize: 15,
                             fontWeight: FontWeight.bold,
-                            color: statusColor)),
-                    if (_emiLine(bill) case final line?) ...[
+                            color: isDark ? Colors.white : Colors.black87),
+                      ),
+                    ),
+                    if (bill.type == 'Loan')
+                      ..._loanRows(bill, statusText, statusColor, isDark)
+                    else ...[
                       const SizedBox(height: 3),
-                      Text(line,
-                          style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: isDark ? Colors.blue.shade200 : const Color(0xFF1D63D2))),
-                    ],
-                    if (bill.type == 'Loan' && bill.interestRate != null) ...[
-                      const SizedBox(height: 3),
-                      Text('Interest Rate: ${bill.interestRate}% p.a.',
+                      Text(
+                          'Due on the ${bill.dueDate}${_getSuffix(bill.dueDate)}',
                           style: TextStyle(
                               fontSize: 12,
                               color: isDark
-                                  ? Colors.orange.shade300
-                                  : Colors.orange.shade800)),
+                                  ? Colors.white54
+                                  : Colors.black54)),
+                      const SizedBox(height: 3),
+                      Text(statusText,
+                          style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: statusColor)),
                     ],
                     if (bill.note != null && bill.note!.isNotEmpty) ...[
                       const SizedBox(height: 4),
@@ -2921,7 +2921,9 @@ class _BillsViewState extends ConsumerState<BillsView> {
                 ),
               ),
               if (!isSelectionMode) ...[
-                if (bill.amount > 0) ...[
+                // A loan shows its amounts in the rows above.
+                if (bill.amount > 0 && bill.type != 'Loan') ...[
+                  const SizedBox(width: 6),
                   Text(
                       '₹${NumberFormat.decimalPattern('en_IN').format(bill.amount)}',
                       style: TextStyle(
@@ -2931,13 +2933,29 @@ class _BillsViewState extends ConsumerState<BillsView> {
                           isDark ? Colors.white : Colors.black87)),
                   const SizedBox(width: 4),
                 ],
-                IconButton(
-                  icon: Icon(Icons.more_vert,
-                      color:
-                      isDark ? Colors.white54 : Colors.black45),
-                  onPressed: () => _showBillOptions(bill, isDark),
-                  constraints: const BoxConstraints(),
-                  padding: EdgeInsets.zero,
+                const SizedBox(width: 8),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (isLoan) const SizedBox(height: 6),
+                    Icon(
+                        bill.reminderEnabled
+                            ? Icons.notifications_active
+                            : Icons.notifications_off,
+                        size: 18,
+                        color: bill.reminderEnabled
+                            ? Colors.orange
+                            : Colors.grey),
+                    SizedBox(height: isLoan ? 40 : 10),
+                    IconButton(
+                      icon: Icon(Icons.more_vert,
+                          color:
+                          isDark ? Colors.white54 : Colors.black45),
+                      onPressed: () => _showBillOptions(bill, isDark),
+                      constraints: const BoxConstraints(),
+                      padding: EdgeInsets.zero,
+                    ),
+                  ],
                 ),
               ],
             ],

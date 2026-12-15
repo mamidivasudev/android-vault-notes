@@ -167,16 +167,14 @@ Future<void> scheduleDate(ImportantDate d) async {
   await _cancel(_alertId(d.id, _dateBase, 1));
   await _cancel(_alertId(d.id, _dateBase, 2));
   if (d.isHousehold) {
-    // No yearly alert; just the optional reminder date, at 9 AM.
-    final r = d.remindOn;
-    if (r == null) return;
-    final when = DateTime(r.year, r.month, r.day, 9);
-    if (!when.isAfter(DateTime.now())) return;
+    // No yearly alert; just the optional reminder, once.
+    final when = d.remindAt;
+    if (when == null || !when.isAfter(DateTime.now())) return;
     final start = d.startDate;
     await _notify(
       _alertId(d.id, _dateBase, 2),
       '🏠 Reminder: ${d.title}',
-      'Since ${start.day}/${start.month}/${start.year} · ${when.difference(start).inDays} days',
+      'Started using ${start.day}/${start.month}/${start.year} · ${when.difference(start).inDays} days',
       when,
     );
     return;

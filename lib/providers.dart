@@ -844,9 +844,13 @@ class ExpenseCategoriesNotifier extends Notifier<List<String>> {
     }
   }
 
+  /// A loan's EMI category is protected: its name links it to the loan.
+  bool _holdsLoanEmis(String category) => EmiTotals.loanFor(category, ref.read(billsProvider)) != null;
+
   Future<void> renameCategory(String oldName, String newName) async {
     await _initFuture;
     newName = newName.trim();
+    if (_holdsLoanEmis(oldName)) return;
     if (oldName == 'All' || newName.isEmpty || newName == 'All' || newName == oldName) return;
     if (state.contains(newName)) return; // would create a duplicate
     state = [for (final c in state) if (c == oldName) newName else c];
@@ -864,7 +868,7 @@ class ExpenseCategoriesNotifier extends Notifier<List<String>> {
 
   Future<void> deleteCategory(String category) async {
     await _initFuture;
-    if (category == 'All') return;
+    if (category == 'All' || _holdsLoanEmis(category)) return;
     state = state.where((c) => c != category).toList();
     
     final defaultCat = state.isNotEmpty ? state.first : '';

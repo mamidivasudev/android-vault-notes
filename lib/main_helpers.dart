@@ -155,7 +155,13 @@ void manageExpenseCategoriesDialog(BuildContext context, WidgetRef ref) {
       title: 'Manage Expense Categories',
       provider: expenseCategoriesProvider,
       isGeneralProtected: false, // Expenses use 'General', 'Uncategorized', etc.
-      exclude: const ['All', 'Other'],
+      exclude: [
+        'All',
+        'Other',
+        // A loan's EMI category can't be renamed or deleted.
+        for (final c in ref.read(expenseCategoriesProvider))
+          if (EmiTotals.loanFor(c, ref.read(billsProvider)) != null) c,
+      ],
     ),
   );
 }
@@ -852,9 +858,26 @@ Future<void> exportNote(BuildContext context, Note note, {required bool asPdf}) 
 
 // --- Expense Options ---
 
+/// Shown when an EMI of a later month is tapped.
+void showFutureEmiMessage(BuildContext context, DateTime date) {
+  showTopToast(
+    context,
+    'Future month! Opens on 1st ${DateFormat('MMM yyyy').format(date)}',
+    icon: Icons.event_busy,
+    color: kToastBlue,
+  );
+}
+
 void showExpenseOptions(BuildContext context, WidgetRef ref, Expense exp) {
+  if (exp.isFutureEmi()) {
+    showFutureEmiMessage(context, exp.date);
+    return;
+  }
+  final isUnpaid = exp.type == kUnpaidEmi;
+  final isEmi = isUnpaid || (exp.type == 'In' && EmiTotals.loanFor(exp.category, ref.read(billsProvider)) != null);
   showModalBottomSheet(
     context: context,
+    isScrollControlled: true, // one row more for EMIs than the default height fits
     builder: (sheetContext) => SafeArea(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -877,6 +900,22 @@ void showExpenseOptions(BuildContext context, WidgetRef ref, Expense exp) {
             },
           ),
           if (!exp.isLocked) ...[
+            if (isEmi)
+              ListTile(
+                leading: Icon(isUnpaid ? Icons.check_circle : Icons.undo, color: isUnpaid ? Colors.green : Colors.orange.shade800),
+                title: Text(isUnpaid ? 'Mark as Paid' : 'Mark as Unpaid'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  final notifier = ref.read(expensesProvider.notifier);
+                  notifier.updateExpense(exp.copyWith(type: isUnpaid ? 'In' : kUnpaidEmi));
+                  showTopToast(
+                    context,
+                    isUnpaid ? '${exp.title} marked as paid' : '${exp.title} marked as unpaid',
+                    actionLabel: 'UNDO',
+                    onAction: () => notifier.updateExpense(exp),
+                  );
+                },
+              ),
             ListTile(
               leading: Icon(exp.isPinned ? Icons.push_pin : Icons.push_pin_outlined, color: const Color(0xFF1D63D2)),
               title: Text(exp.isPinned ? 'Unpin' : 'Pin'),
@@ -1199,13 +1238,20 @@ void addExpenseCategory(BuildContext context, WidgetRef ref) {
 }
 
 void showExpenseCategoryOptions(BuildContext context, WidgetRef ref, String category) {
+  final isEmi = EmiTotals.loanFor(category, ref.read(billsProvider)) != null;
   showModalBottomSheet(
     context: context,
     builder: (sheetContext) => SafeArea(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (category != 'General') ...[
+          if (isEmi)
+            const ListTile(
+              leading: Icon(Icons.lock_outline),
+              title: Text('Protected category'),
+              subtitle: Text('It holds your loan EMIs, so it can\'t be renamed or deleted.'),
+            )
+          else if (category != 'General') ...[
             ListTile(
               leading: const Icon(Icons.edit),
               title: const Text('Rename Category'),

@@ -91,4 +91,61 @@ void main() {
     expect(loan(paid: 0).emiHistory(january), isEmpty);
     expect(Bill(title: 'x', type: 'Loan', dueDate: 5, amount: 100, paidEmis: 2).emiHistory(january), isEmpty);
   });
+
+  group('EMI category in Expenses', () {
+    Expense entry(String title, double amount, DateTime date, [String type = 'In']) =>
+        Expense(title: title, amount: amount, category: 'Axis Loan EMI ', date: date, type: type);
+    final entries = [
+      entry('Intrest', 18351, DateTime(2026, 12, 14), 'Out'),
+      entry('EMI 3', 18655, DateTime(2026, 12, 5)),
+      entry('EMI 2', 18655, DateTime(2026, 11, 5)),
+      entry('EMI 1', 18655, DateTime(2026, 10, 5)),
+      entry('Total Loan', 858000, DateTime(2026, 9, 23), 'Out'),
+    ];
+
+    test('interest and loan are worked out, typed interest is ignored', () {
+      final t = EmiTotals.forCategory('Axis Loan EMI ', entries, [loan()])!;
+      expect([t.interest, t.principal, t.loanLeft], [18351, 37614, 820386]);
+      expect([t.totalLoan, t.totalPaid], [858000, 55965]);
+    });
+
+    test('a new EMI is split the same before and after Mark as Paid in Bills', () {
+      final more = [...entries, entry('EMI 4', 18655, january)];
+      for (final bill in [loan(), loan().markedPaid(january)]) {
+        final t = EmiTotals.forCategory('Axis Loan EMI ', more, [bill])!;
+        expect([t.interest, t.principal, t.loanLeft], [25871, 48749, 809251]);
+      }
+    });
+
+    test('an unpaid EMI counts only once it is marked as paid', () {
+      final unpaid = entry('EMI 4', 18655, january, kUnpaidEmi);
+      List<double> totals(Expense e) {
+        final t = EmiTotals.forCategory('Axis Loan EMI ', [...entries, e], [loan()])!;
+        return [t.totalPaid, t.interest, t.principal, t.loanLeft];
+      }
+
+      expect(totals(unpaid), [55965, 18351, 37614, 820386]);
+      expect(totals(unpaid.copyWith(type: 'In')), [74620, 25871, 48749, 809251]);
+      expect(Expense.fromJson(unpaid.toJson()).type, kUnpaidEmi);
+    });
+
+    test('an unpaid EMI opens on the 1st of its month', () {
+      final unpaid = entry('EMI 4', 18655, january, kUnpaidEmi);
+      expect(unpaid.isFutureEmi(DateTime(2026, 12, 31, 23, 59)), isTrue);
+      expect(unpaid.isFutureEmi(DateTime(2027, 1, 1)), isFalse);
+      expect(unpaid.isFutureEmi(DateTime(2027, 3, 1)), isFalse);
+      expect(unpaid.copyWith(type: 'In').isFutureEmi(DateTime(2026, 12, 1)), isFalse);
+    });
+
+    test('only the EMI category is tied to the loan', () {
+      expect(EmiTotals.loanFor('Axis Loan EMI ', [loan()]), isNotNull);
+      expect(EmiTotals.loanFor('Axis Loan', [loan()]), isNull);
+    });
+
+    test('other categories keep In / Out / Balance', () {
+      expect(EmiTotals.forCategory('Axis Loan', entries, [loan()]), isNull);
+      expect(EmiTotals.forCategory('Food', entries, [loan()]), isNull);
+      expect(EmiTotals.forCategory('Axis Loan EMI ', entries, []), isNull);
+    });
+  });
 }

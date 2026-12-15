@@ -103,7 +103,7 @@ class ImportantDate {
   final String title;
   final String type; // Household, Birthday, Anniversary, Other or the user's own category
   final bool since; // counts days since the date (Household) instead of repeating yearly
-  final DateTime? remindOn; // "since" items: one reminder on this day (e.g. 30 days after gas was opened)
+  final DateTime? remindOn; // "since" items: one reminder at this date and time (e.g. 30 days after gas was opened)
   final int month;
   final int day;
   final int? year; // known start year, for "turns 30"
@@ -127,6 +127,13 @@ class ImportantDate {
   /// Household items ("Gas cylinder started") count days since the date
   /// instead of coming round every year.
   bool get isHousehold => since;
+
+  /// When the reminder comes. Reminders saved before a time could be chosen
+  /// hold only the date (midnight) and come at 9 AM.
+  DateTime? get remindAt => remindOn == null ? null : reminderTime(remindOn!);
+
+  static DateTime reminderTime(DateTime r) =>
+      r == DateTime(r.year, r.month, r.day) ? DateTime(r.year, r.month, r.day, 9) : r;
 
   /// The full date, for household items.
   DateTime get startDate => DateTime(year ?? DateTime.now().year, month, day);

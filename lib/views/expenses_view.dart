@@ -46,8 +46,16 @@ class _ExpensesViewState extends ConsumerState<ExpensesView> {
     _expenseCategoryPageController = PageController();
   }
 
+  // The EMI list of a loan's category, scrolled by its Paid / Unpaid buttons.
+  static const double _emiListEnd = 150;
+  final Map<String, ScrollController> _emiScroll = {};
+  final Map<String, GlobalKey> _firstPaidEmiKeys = {};
+
   @override
   void dispose() {
+    for (final c in _emiScroll.values) {
+      c.dispose();
+    }
     _expenseCategoryPageController.dispose();
     super.dispose();
   }
@@ -103,7 +111,6 @@ class _ExpensesViewState extends ConsumerState<ExpensesView> {
     return Column(
       children: [
         CategoryChipBar(
-          compact: true,
           categories: fullCategories,
           selectedCategory: currentSelectedCat,
           focusedCategory: ref.watch(focusedExpenseCategoryProvider),
@@ -119,7 +126,7 @@ class _ExpensesViewState extends ConsumerState<ExpensesView> {
             ref.read(showFavoritesOnlyProvider.notifier).state = !ref.read(showFavoritesOnlyProvider);
           },
           itemCount: allExpenses.where((e) {
-            final matchCat = currentSelectedCat == 'All' || e.category == currentSelectedCat;
+            final matchCat = currentSelectedCat == 'All' ? e.type != kUnpaidEmi : e.category == currentSelectedCat;
             final matchFav = !ref.watch(showFavoritesOnlyProvider) || e.isFavorite;
             final query = ref.watch(searchQueryProvider).toLowerCase();
             if (query.isEmpty) return matchCat && matchFav;
@@ -433,6 +440,7 @@ class _ExpensesViewState extends ConsumerState<ExpensesView> {
       } else if (e.type == 'Out') expense += e.amount;
     }
     final balance = income - expense;
+    final emi = EmiTotals.forCategory(selectedCat, expenses, ref.watch(billsProvider));
 
     final budgets = ref.watch(expenseBudgetProvider);
     final budgetLimit = budgets[selectedCat];
@@ -453,10 +461,19 @@ class _ExpensesViewState extends ConsumerState<ExpensesView> {
     final budgetTrackColor = isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9);
 
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
-      margin: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      padding: EdgeInsets.symmetric(vertical: emi != null ? 8 : 20, horizontal: emi != null ? 12 : 16),
+      margin: emi != null ? const EdgeInsets.fromLTRB(16, 4, 16, 8) : const EdgeInsets.fromLTRB(16, 8, 16, 12),
       decoration: BoxDecoration(
         color: cardBg,
+        gradient: emi == null
+            ? null
+            : LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: isDark
+                    ? const [Color(0xFF172554), Color(0xFF0F172A)]
+                    : const [Color(0xFFDBEAFE), Colors.white],
+              ),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: cardBorder),
         boxShadow: [
@@ -469,19 +486,23 @@ class _ExpensesViewState extends ConsumerState<ExpensesView> {
       ),
       child: Column(
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
-              _buildSummaryColumn(context, 'In', income, const Color(0xFF10B981)),
-              _buildSummaryColumn(context, 'Out', expense, const Color(0xFFEF4444)),
-              _buildSummaryColumn(
-                context,
-                'Balance',
-                balance,
-                balance >= 0 ? const Color(0xFF10B981) : const Color(0xFFEF4444),
-              ),
-            ],
-          ),
+          // A loan's EMI category shows how the EMIs split, not In / Out.
+          if (emi != null)
+            _buildEmiTotals(emi)
+          else
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                _buildSummaryColumn(context, 'In', income, const Color(0xFF10B981)),
+                _buildSummaryColumn(context, 'Out', expense, const Color(0xFFEF4444)),
+                _buildSummaryColumn(
+                  context,
+                  'Balance',
+                  balance,
+                  balance >= 0 ? const Color(0xFF10B981) : const Color(0xFFEF4444),
+                ),
+              ],
+            ),
           if (hasBudget) ...[
             const SizedBox(height: 12),
             Divider(height: 1, color: dividerColor),
@@ -678,6 +699,169 @@ class _ExpensesViewState extends ConsumerState<ExpensesView> {
   }
 
 
+  /// Top of a loan's EMI category: total loan and loan left with a progress
+  /// bar, then how the EMIs paid so far split into loan and interest.
+  Widget _buildEmiTotals(EmiTotals emi) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final trackColor = isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0);
+    const green = Color(0xFF10B981);
+    const red = Color(0xFFEF4444);
+    String money(double v) => '₹${NumberFormat.decimalPattern('en_IN').format(v)}';
+    final progress = emi.totalLoan > 0 ? (emi.principal / emi.totalLoan).clamp(0.0, 1.0) : 0.0;
+
+    final nameSize = ref.watch(fontSizeProvider);
+    final nameColor = isDark ? Colors.white : const Color(0xFF1E293B);
+    Widget top(String label, double amount, Color color) => Flexible(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Same look as an entry's name ("EMI 1") in the list below.
+                Text(label, style: TextStyle(fontSize: nameSize, fontWeight: FontWeight.bold, color: nameColor)),
+                Text(money(amount), style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: color)),
+              ],
+            ),
+          ),
+        );
+    Widget tile(IconData icon, String label, double amount, Color color) => Expanded(
+          child: Container(
+            height: 42,
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: isDark ? 0.18 : 0.10),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: color.withValues(alpha: 0.25)),
+            ),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      Icon(icon, size: 13, color: color),
+                      const SizedBox(width: 3),
+                      Text(label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: nameColor)),
+                    ],
+                  ),
+                  Text(money(amount), style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: color)),
+                ],
+              ),
+            ),
+          ),
+        );
+    Widget pill(String text) => Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          decoration: BoxDecoration(color: green.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(12)),
+          child: Text(text, style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: isDark ? green : const Color(0xFF047857))),
+        );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            top('Total loan', emi.totalLoan, nameColor),
+            top('Loan left', emi.loanLeft, red),
+          ],
+        ),
+        const SizedBox(height: 5),
+        Row(
+          children: [
+            Expanded(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: LinearProgressIndicator(
+                  value: progress,
+                  minHeight: 6,
+                  backgroundColor: trackColor,
+                  valueColor: const AlwaysStoppedAnimation<Color>(green),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            pill('${(progress * 100).toStringAsFixed(1)}% paid'),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            tile(Icons.payments_outlined, 'Total paid', emi.totalPaid, isDark ? Colors.blue.shade300 : const Color(0xFF1D63D2)),
+            const SizedBox(width: 8),
+            tile(Icons.savings_outlined, 'Only loan paid', emi.principal, green),
+            const SizedBox(width: 8),
+            tile(Icons.percent, 'Interest paid', emi.interest, const Color(0xFFF97316)),
+          ],
+        ),
+      ],
+    );
+  }
+
+  /// Scrolls the EMI list of [category] to the entry at [index] of [count].
+  Future<void> _scrollToEmi(String category, int index, int count, {bool paid = false}) async {
+    final controller = _emiScroll[category];
+    if (index < 0 || controller == null || !controller.hasClients) return;
+    final position = controller.position;
+    // Rows are built only when on screen, so go near the row first...
+    final rowHeight = (position.maxScrollExtent + position.viewportDimension - _emiListEnd) / count;
+    await controller.animateTo(
+      (rowHeight * index).clamp(0.0, position.maxScrollExtent),
+      duration: const Duration(milliseconds: 500),
+      curve: Curves.easeInOut,
+    );
+    // ...then line it up exactly (rows with a note are taller).
+    final row = paid ? _firstPaidEmiKeys[category]?.currentContext : null;
+    final box = row != null && row.mounted ? row.findRenderObject() : null;
+    if (box != null && controller.hasClients) {
+      // Only this list: Scrollable.ensureVisible would also nudge the pages.
+      await controller.position.ensureVisible(box, duration: const Duration(milliseconds: 200));
+    }
+  }
+
+  /// "EMI Payments" with a Paid and an Unpaid button that scroll the list.
+  Widget _buildEmiListHeader({required int paid, required int unpaid, required VoidCallback onPaid, required VoidCallback onUnpaid}) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primary = Theme.of(context).colorScheme.primary;
+
+    Widget button(String label, Color color, VoidCallback onTap) => Padding(
+          padding: const EdgeInsets.only(left: 8),
+          child: Material(
+            color: color.withValues(alpha: isDark ? 0.22 : 0.12),
+            borderRadius: BorderRadius.circular(10),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: color)),
+              ),
+            ),
+          ),
+        );
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 6, 16, 6),
+      child: Row(
+        children: [
+          Icon(Icons.calendar_month, size: 20, color: primary),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'EMI Payments',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: isDark ? Colors.white : const Color(0xFF1E293B)),
+            ),
+          ),
+          if (paid > 0) button('$paid Paid', isDark ? Colors.green.shade300 : Colors.green.shade700, onPaid),
+          if (unpaid > 0) button('$unpaid Unpaid', isDark ? Colors.orange.shade300 : Colors.orange.shade800, onUnpaid),
+        ],
+      ),
+    );
+  }
+
   Widget _buildSummaryColumn(BuildContext context, String label, double amount, Color valueColor) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final formatter = NumberFormat.decimalPattern('en_IN');
@@ -713,17 +897,32 @@ class _ExpensesViewState extends ConsumerState<ExpensesView> {
     final showFavs = ref.watch(showFavoritesOnlyProvider);
     
     final filteredExpenses = allExpenses.where((e) {
-      final matchCat = category == 'All' || e.category == category;
+      // EMIs still to be paid are only listed in their own category.
+      final matchCat = category == 'All' ? e.type != kUnpaidEmi : e.category == category;
       final matchFav = !showFavs || e.isFavorite;
       if (query.isEmpty) return matchCat && matchFav;
       return matchCat && matchFav && (e.title.toLowerCase().contains(query) || e.amount.toString().contains(query));
     }).toList();
+
+    final emi = EmiTotals.forCategory(
+      category,
+      allExpenses.where((e) => e.category == category).toList(),
+      ref.watch(billsProvider),
+    );
 
     // Sort: Pinned first, then by preference
     filteredExpenses.sort((a, b) {
       if (a.isPinned && !b.isPinned) return -1;
       if (!a.isPinned && b.isPinned) return 1;
       
+      // EMIs: the next one to pay first, then the rest of the unpaid ones, then
+      // the paid ones, newest first.
+      if (emi != null && sortOrder == ExpenseSortOrder.dateNewest) {
+        final aUnpaid = a.type == kUnpaidEmi, bUnpaid = b.type == kUnpaidEmi;
+        if (aUnpaid != bUnpaid) return aUnpaid ? -1 : 1;
+        if (aUnpaid) return a.date.compareTo(b.date);
+      }
+
       switch (sortOrder) {
         case ExpenseSortOrder.dateNewest: return b.date.compareTo(a.date);
         case ExpenseSortOrder.dateOldest: return a.date.compareTo(b.date);
@@ -753,21 +952,27 @@ class _ExpensesViewState extends ConsumerState<ExpensesView> {
 
 
 
-    if (!showGrouped || query.isNotEmpty) {
-      return ListView.builder(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+    if (!showGrouped || query.isNotEmpty || emi != null) {
+      final firstPaid = emi == null ? -1 : filteredExpenses.indexWhere((e) => emi.emiIds.contains(e.id));
+      final list = ListView.builder(
+        controller: emi == null ? null : _emiScroll.putIfAbsent(category, ScrollController.new),
+        // Room at the end so the + and mic buttons never cover the last EMI.
+        padding: EdgeInsets.fromLTRB(16, emi != null ? 0 : 8, 16, emi != null ? _emiListEnd : 8),
         itemCount: filteredExpenses.length,
         itemBuilder: (context, index) {
           final exp = filteredExpenses[index];
           final isSelected = selectedExpenses.contains(exp.id);
           return ExpenseCard(
-            key: ValueKey(exp.id),
+            key: index == firstPaid ? _firstPaidEmiKeys.putIfAbsent(category, GlobalKey.new) : ValueKey(exp.id),
             expense: exp,
+            isEmi: emi?.emiIds.contains(exp.id) ?? false,
             isSelected: isSelected,
             isSelectionMode: isSelectionMode,
             onTap: () {
               if (isSelectionMode) {
                 ref.read(selectedExpensesProvider.notifier).toggle(exp.id);
+              } else if (exp.isFutureEmi()) {
+                showFutureEmiMessage(context, exp.date);
               } else if (exp.isLocked) {
                 verifyPasscode(context, ref, onSuccess: () {
                   showDialog(context: context, useRootNavigator: true, builder: (context) => ExpenseDialog(expense: exp));
@@ -784,6 +989,32 @@ class _ExpensesViewState extends ConsumerState<ExpensesView> {
             onMorePressed: () => showExpenseOptions(context, ref, exp),
           ).animate().fadeIn(delay: (50 * (index < 8 ? index : 8)).ms, duration: 300.ms).slideY(begin: 0.1, end: 0, curve: Curves.easeOut);
         },
+      );
+      if (emi == null) return list;
+      // The heading stays in place; only the EMIs scroll.
+      return Column(
+        children: [
+          _buildEmiListHeader(
+            paid: emi.emiIds.length,
+            unpaid: filteredExpenses.where((e) => e.type == kUnpaidEmi).length,
+            onPaid: () => _scrollToEmi(category, firstPaid, filteredExpenses.length, paid: true),
+            onUnpaid: () => _scrollToEmi(
+                category, filteredExpenses.indexWhere((e) => e.type == kUnpaidEmi), filteredExpenses.length),
+          ),
+          Expanded(
+            child: RawScrollbar(
+              controller: _emiScroll[category],
+              thumbVisibility: true,
+              interactive: true, // can be dragged through the 60 EMIs
+              thickness: 5,
+              radius: const Radius.circular(4),
+              thumbColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.55),
+              minThumbLength: 40,
+              padding: const EdgeInsets.only(right: 4, bottom: 8),
+              child: list,
+            ),
+          ),
+        ],
       );
     }
 

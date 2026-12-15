@@ -529,6 +529,7 @@ class Bill {
   final String? lastEmiPaidMonth; // e.g. '2026-08', to avoid double-counting
   final double? interestRate;
   final double? emiAmount;
+  final List<LoanPayment> payments; // EMIs recorded with Mark as Paid
 
   Bill({
     String? id,
@@ -550,6 +551,7 @@ class Bill {
     this.lastEmiPaidMonth,
     this.interestRate,
     this.emiAmount,
+    this.payments = const [],
   }) : id = id ?? const Uuid().v4(),
        reminderDaysBeforeList = reminderDaysBeforeList ?? [reminderDaysBefore];
 
@@ -573,6 +575,7 @@ class Bill {
         'lastEmiPaidMonth': lastEmiPaidMonth,
         'interestRate': interestRate,
         'emiAmount': emiAmount,
+        if (payments.isNotEmpty) 'payments': payments.map((p) => p.toJson()).toList(),
       };
 
   factory Bill.fromJson(Map<String, dynamic> json) {
@@ -601,6 +604,10 @@ class Bill {
         lastEmiPaidMonth: json['lastEmiPaidMonth']?.toString(),
         interestRate: json['interestRate'] != null ? (json['interestRate'] as num).toDouble() : null,
         emiAmount: json['emiAmount'] != null ? (json['emiAmount'] as num).toDouble() : null,
+        payments: [
+          for (final p in (json['payments'] is List ? json['payments'] as List : const []))
+            if (p is Map) LoanPayment.fromJson(Map<String, dynamic>.from(p)),
+        ],
       );
   }
 
@@ -623,6 +630,7 @@ class Bill {
     Object? lastEmiPaidMonth = _sentinel,
     Object? interestRate = _sentinel,
     Object? emiAmount = _sentinel,
+    List<LoanPayment>? payments,
   }) =>
       Bill(
         id: id,
@@ -644,7 +652,103 @@ class Bill {
         lastEmiPaidMonth: lastEmiPaidMonth == _sentinel ? this.lastEmiPaidMonth : lastEmiPaidMonth as String?,
         interestRate: interestRate == _sentinel ? this.interestRate : interestRate as double?,
         emiAmount: emiAmount == _sentinel ? this.emiAmount : emiAmount as double?,
+        payments: payments ?? this.payments,
       );
+}
+
+/// One EMI recorded with Mark as Paid.
+class LoanPayment {
+  final String cycle; // month it was for, 'yyyy-MM'
+  final DateTime date;
+  final double amount;
+  final double interest;
+  final double principal; // taken off the loan balance
+  final double balance; // loan left afterwards
+
+  const LoanPayment({
+    required this.cycle,
+    required this.date,
+    required this.amount,
+    required this.interest,
+    required this.principal,
+    required this.balance,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'cycle': cycle,
+        'date': date.toIso8601String(),
+        'amount': amount,
+        'interest': interest,
+        'principal': principal,
+        'balance': balance,
+      };
+
+  factory LoanPayment.fromJson(Map<String, dynamic> json) {
+    double number(String key) => (json[key] as num?)?.toDouble() ?? 0;
+    return LoanPayment(
+      cycle: json['cycle']?.toString() ?? '',
+      date: DateTime.tryParse(json['date']?.toString() ?? '') ?? DateTime(1970),
+      amount: number('amount'),
+      interest: number('interest'),
+      principal: number('principal'),
+      balance: number('balance'),
+    );
+  }
+}
+
+extension LoanMaths on Bill {
+  /// What one EMI does to the loan: a month's interest on the balance, and the
+  /// rest comes off the balance. Null when there is no balance or EMI to use.
+  LoanPayment? nextLoanPayment(DateTime when) {
+    final emi = emiAmount ?? 0;
+    if (type != 'Loan' || amount <= 0 || emi <= 0) return null;
+    final interest = (amount * (interestRate ?? 0) / 1200).roundToDouble();
+    // The last EMI only pays what is left.
+    final principal = (emi - interest).clamp(0.0, amount).toDouble();
+    return LoanPayment(
+      cycle: currentCycle(when),
+      date: when,
+      amount: principal == amount ? amount + interest : emi,
+      interest: interest,
+      principal: principal,
+      balance: amount - principal,
+    );
+  }
+
+  /// Marks the current month paid: counts the EMI and lowers the loan balance.
+  /// A month that was already counted changes neither again.
+  Bill markedPaid(DateTime when) {
+    final cycle = currentCycle(when);
+    final counted = lastEmiPaidMonth == cycle || payments.any((p) => p.cycle == cycle);
+    var paid = counted ? paidEmis : (paidEmis ?? 0) + 1;
+    // Never count more EMIs than the loan has.
+    if (paid != null && totalEmis != null && totalEmis! > 0 && paid > totalEmis!) paid = totalEmis;
+    final payment = counted ? null : nextLoanPayment(when);
+    return copyWith(
+      isPaid: true,
+      lastPaidDate: when,
+      paidEmis: paid,
+      lastEmiPaidMonth: cycle,
+      amount: payment?.balance,
+      payments: payment == null ? null : [...payments, payment],
+    );
+  }
+
+  /// Reverses [markedPaid]: takes the EMI count back and puts the principal
+  /// back on the balance (also right if the balance was corrected since).
+  Bill markedUnpaid(DateTime when) {
+    final cycle = currentCycle(when);
+    final counted = lastEmiPaidMonth == cycle || paidCycle == cycle;
+    final undone = payments.where((p) => p.cycle == cycle).fold<double>(0, (sum, p) => sum + p.principal);
+    return copyWith(
+      isPaid: false,
+      lastPaidDate: null,
+      paidEmis: counted && (paidEmis ?? 0) > 0 ? paidEmis! - 1 : paidEmis,
+      lastEmiPaidMonth: counted ? null : lastEmiPaidMonth,
+      amount: amount + undone,
+      payments: payments.where((p) => p.cycle != cycle).toList(),
+    );
+  }
 }
 
 extension BillCycle on Bill {

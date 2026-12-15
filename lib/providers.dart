@@ -2168,17 +2168,7 @@ class BillsNotifier extends Notifier<List<Bill>> {
     final now = DateTime.now();
     state = [
       for (final b in state)
-        if (b.id == id)
-          () {
-            final cycle = b.currentCycle(now);
-            final countedThisCycle = b.lastEmiPaidMonth == cycle || b.paidCycle == cycle;
-            return b.copyWith(
-              isPaid: false,
-              lastPaidDate: null,
-              paidEmis: countedThisCycle && (b.paidEmis ?? 0) > 0 ? b.paidEmis! - 1 : b.paidEmis,
-              lastEmiPaidMonth: countedThisCycle ? null : b.lastEmiPaidMonth,
-            );
-          }()
+        if (b.id == id) b.markedUnpaid(now)
         else b
     ];
     _save();
@@ -2191,20 +2181,7 @@ class BillsNotifier extends Notifier<List<Bill>> {
     final now = DateTime.now();
     state = [
       for (final b in state)
-        if (b.id == id)
-          () {
-            final cycle = b.currentCycle(now);
-            final alreadyCounted = b.lastEmiPaidMonth == cycle;
-            var paid = alreadyCounted ? b.paidEmis : (b.paidEmis ?? 0) + 1;
-            // Never count more EMIs than the loan has.
-            if (paid != null && b.totalEmis != null && b.totalEmis! > 0 && paid > b.totalEmis!) paid = b.totalEmis;
-            return b.copyWith(
-              isPaid: true,
-              lastPaidDate: now,
-              paidEmis: paid,
-              lastEmiPaidMonth: cycle,
-            );
-          }()
+        if (b.id == id) b.markedPaid(now)
         else b
     ];
     _save();

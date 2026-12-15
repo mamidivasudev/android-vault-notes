@@ -28,6 +28,7 @@ class _BillDialogState extends ConsumerState<BillDialog> {
   List<int> _reminderDaysList = [2];
   TimeOfDay _reminderTime = const TimeOfDay(hour: 9, minute: 0);
   bool _reminderEnabled = true;
+  bool _alreadyPaid = false; // this month's EMI is already in the figures typed
 
   @override
   void initState() {
@@ -246,6 +247,16 @@ class _BillDialogState extends ConsumerState<BillDialog> {
                   inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*'))],
                   style: const TextStyle(fontSize: 13),
                 ),
+                // Stops Mark as Paid from taking this month off a second time.
+                if (widget.bill?.isPaid != true)
+                  SwitchListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text('${DateFormat('MMM').format(billCycleDueFor(DateTime.now(), _dueDay))} EMI already paid'),
+                    subtitle: const Text('Turn on if Loan Left and Paid EMIs above include it', style: TextStyle(fontSize: 11)),
+                    value: _alreadyPaid,
+                    onChanged: (v) => setState(() => _alreadyPaid = v),
+                  ),
                 const SizedBox(height: 7),
               ],
               TextField(
@@ -417,8 +428,11 @@ class _BillDialogState extends ConsumerState<BillDialog> {
       return;
     }
 
+    final now = DateTime.now();
+    final paidNow = _type == 'Loan' && _alreadyPaid && widget.bill?.isPaid != true;
     final newBill = Bill(
       id: widget.bill?.id,
+      payments: widget.bill?.payments ?? const [],
       title: title,
       amount: amount,
       dueDate: _dueDay,
@@ -426,10 +440,10 @@ class _BillDialogState extends ConsumerState<BillDialog> {
       reminderDaysBeforeList: _reminderDaysList,
       reminderHour: _reminderTime.hour,
       reminderMinute: _reminderTime.minute,
-      isPaid: widget.bill?.isPaid ?? false,
-      lastPaidDate: widget.bill?.lastPaidDate,
+      isPaid: paidNow || (widget.bill?.isPaid ?? false),
+      lastPaidDate: paidNow ? now : widget.bill?.lastPaidDate,
       // Must be kept: it stops a payment from being counted twice.
-      lastEmiPaidMonth: widget.bill?.lastEmiPaidMonth,
+      lastEmiPaidMonth: paidNow ? billCycleKey(billCycleDueFor(now, _dueDay)) : widget.bill?.lastEmiPaidMonth,
       reminderEnabled: _reminderEnabled,
       type: _type,
       note: _noteController.text.trim().isNotEmpty ? _noteController.text.trim() : null,

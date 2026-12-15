@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models.dart';
 import '../providers.dart';
 import '../utils/undo_helpers.dart';
+import '../widgets/top_toast.dart';
 import '../dialogs/bill_dialog.dart';
 import '../notification_service.dart';
 
@@ -195,10 +196,23 @@ class _BillsViewState extends ConsumerState<BillsView> {
               context: context,
               builder: (dctx) => StatefulBuilder(
                 builder: (dctx, setDialogState) {
-                  List<String> months = [];
+                  // Loans end at the last EMI paid, not at this month, so an
+                  // EMI still to be paid is not listed.
+                  final lastPaid = isCreditCard ? null : DateTime.tryParse('${bill.lastEmiPaidMonth}-01');
+                  final end = lastPaid ?? now;
+                  final money = NumberFormat.decimalPattern('en_IN');
+                  List<({String month, String? details})> months = [];
                   for (int i = paidCount - 1; i >= 0; i--) {
-                    final d = DateTime(now.year, now.month - i);
-                    months.add(DateFormat('MMM yyyy').format(d));
+                    final d = DateTime(end.year, end.month - i);
+                    final p = bill.payments.where((p) => p.cycle == billCycleKey(d)).firstOrNull;
+                    months.add((
+                      month: DateFormat('MMM yyyy').format(d),
+                      details: p == null
+                          ? null
+                          : 'Paid ₹${money.format(p.amount)} on ${DateFormat('d MMM').format(p.date)}\n'
+                              'Interest ₹${money.format(p.interest)} · Principal ₹${money.format(p.principal)}\n'
+                              'Loan left ₹${money.format(p.balance)}',
+                    ));
                   }
 
                   return AlertDialog(
@@ -277,7 +291,16 @@ class _BillsViewState extends ConsumerState<BillsView> {
                                               children: [
                                                 Icon(Icons.check_circle_outline, size: 14, color: Colors.green.shade600),
                                                 const SizedBox(width: 8),
-                                                Text(m, style: const TextStyle(fontSize: 15)),
+                                                Expanded(
+                                                  child: Column(
+                                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                                    children: [
+                                                      Text(m.month, style: const TextStyle(fontSize: 15)),
+                                                      if (m.details != null)
+                                                        Text(m.details!, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                                                    ],
+                                                  ),
+                                                ),
                                               ],
                                             ),
                                           ))
@@ -339,7 +362,7 @@ class _BillsViewState extends ConsumerState<BillsView> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'EMI Report',
+                              'EMIs',
                               style: TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.bold,
@@ -1776,8 +1799,73 @@ class _BillsViewState extends ConsumerState<BillsView> {
     );
   }
 
-  void _markBillAsPaid(Bill bill) {
-    ref.read(billsProvider.notifier).markAsPaid(bill.id);
+  /// One of the named report buttons (Summary / EMIs / Monthly).
+  Widget _reportButton({required String emoji, required String label, required VoidCallback onTap}) {
+    final color = Theme.of(context).colorScheme.primary;
+    return Expanded(
+      child: Material(
+        color: color.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(emoji, style: const TextStyle(fontSize: 14)),
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: color),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// "HDFC (Credit Card)", but not "Axis Personal Loan (Loan)".
+  String _cardTitle(Bill bill) {
+    final type = bill.type;
+    if (type == null || bill.title.toLowerCase().contains(type.toLowerCase())) return bill.title;
+    return '${bill.title} ($type)';
+  }
+
+  /// "EMI ₹18,655 · 3/60 paid" for a loan; null when neither is known.
+  String? _emiLine(Bill bill) {
+    if (bill.type != 'Loan') return null;
+    final emi = bill.emiAmount ?? 0;
+    final total = bill.totalEmis ?? 0;
+    final parts = [
+      if (emi > 0) 'EMI ₹${NumberFormat.decimalPattern('en_IN').format(emi)}',
+      if (total > 0) '${bill.paidEmis ?? 0}/$total paid',
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
+
+  Future<void> _markBillAsPaid(Bill bill) async {
+    final notifier = ref.read(billsProvider.notifier);
+    await notifier.markAsPaid(bill.id);
+    if (!mounted) return;
+    final after = ref.read(billsProvider).where((b) => b.id == bill.id).firstOrNull;
+    if (after != null && after.payments.length > bill.payments.length) {
+      // A loan: show the new balance, with a way back.
+      showTopToast(
+        context,
+        'Paid · Loan left ₹${NumberFormat.decimalPattern('en_IN').format(after.amount)}',
+        actionLabel: 'UNDO',
+        onAction: () => notifier.markAsUnpaid(bill.id),
+      );
+      return;
+    }
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
           content: Text('${bill.title} marked as paid'),
@@ -2004,22 +2092,21 @@ class _BillsViewState extends ConsumerState<BillsView> {
                               crossAxisAlignment:
                               CrossAxisAlignment.start,
                               children: [
-                                // Top row: title + chart icon
-                                Row(
-                                  children: [
-                                    Text(
-                                      'Upcoming Bills',
+                                // Title, then the three reports as named buttons.
+                                Text(
+                                  'Upcoming Bills',
                                       style: TextStyle(
                                         fontSize: 17,
                                         fontWeight: FontWeight.bold,
                                         color: Theme.of(context).colorScheme.primary,
-                                      ),
-                                    ),
-                                    const Spacer(), // pushes icons to right
-
-                                    // Info Button
-                                    InkWell(
-                                      borderRadius: BorderRadius.circular(8),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Row(
+                                  children: [
+                                    _reportButton(
+                                      emoji: '📋',
+                                      label: 'Summary',
                                       onTap: () {
                                         final loans = bills.where((b) => b.type == 'Loan').toList();
                                         final cards = bills.where((b) => (b.type ?? 'Credit Card') == 'Credit Card').toList();
@@ -2031,7 +2118,7 @@ class _BillsViewState extends ConsumerState<BillsView> {
                                               children: [
                                                 Icon(Icons.insights, color: Theme.of(context).colorScheme.primary),
                                                 const SizedBox(width: 8),
-                                                const Expanded(child: Text('At a Glance', style: TextStyle(fontWeight: FontWeight.bold))),
+                                                const Expanded(child: Text('Summary', style: TextStyle(fontWeight: FontWeight.bold))),
                                                 IconButton(
                                                   icon: const Icon(Icons.share, size: 20),
                                                   tooltip: 'Share as Image',
@@ -2045,7 +2132,7 @@ class _BillsViewState extends ConsumerState<BillsView> {
                                                         final directory = (await getTemporaryDirectory()).path;
                                                         final imgFile = File('$directory/at_a_glance_report.png');
                                                         await imgFile.writeAsBytes(pngBytes);
-                                                        await Share.shareXFiles([XFile(imgFile.path)], text: 'Vault Notes - At a Glance');
+                                                        await Share.shareXFiles([XFile(imgFile.path)], text: 'Bills summary');
                                                       }
                                                     } catch (e) {
                                                       if (context.mounted) {
@@ -2220,45 +2307,18 @@ class _BillsViewState extends ConsumerState<BillsView> {
                                           ),
                                         );
                                       },
-                                      child: Padding(
-                                        padding: const EdgeInsets.all(6.0),
-                                        child: Icon(
-                                          Icons.info_outline,
-                                          size: 25,
-                                          color: Theme.of(context).colorScheme.primary,
-                                        ),
-                                      ),
                                     ),
-                                    const SizedBox(width: 4),
-
-                                    // EMI Report Shortcut
-                                    InkWell(
-                                      borderRadius: BorderRadius.circular(8),
+                                    const SizedBox(width: 8),
+                                    _reportButton(
+                                      emoji: '🏛️',
+                                      label: 'EMIs',
                                       onTap: () => _showEmiReport(context, isDark),
-                                      child: Padding(
-                                        padding: const EdgeInsets.all(6.0),
-                                        child: Icon(
-                                          Icons.pie_chart_outline,
-                                          size: 25,
-                                          color: Theme.of(context).colorScheme.primary,
-                                        ),
-                                      ),
                                     ),
-                                    const SizedBox(width: 4),
-
-                                    // Monthly Report Shortcut
-                                    InkWell(
-                                      borderRadius: BorderRadius.circular(8),
+                                    const SizedBox(width: 8),
+                                    _reportButton(
+                                      emoji: '📊',
+                                      label: 'Monthly',
                                       onTap: () => _showMonthlyReport(bills),
-                                      child: Padding(
-                                        padding: const EdgeInsets.all(6.0),
-                                        child: Image.asset(
-                                          'assets/icon/bar-chart.png',
-                                          width: 25,
-                                          height: 25,
-                                          fit: BoxFit.contain,
-                                        ),
-                                      ),
                                     ),
                                   ],
                                 ),
@@ -2757,7 +2817,7 @@ class _BillsViewState extends ConsumerState<BillsView> {
                       children: [
                         Expanded(
                           child: Text(
-                            '${bill.title} ${bill.type != null ? "(${bill.type})" : ""}',
+                            _cardTitle(bill),
                             style: TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.bold,
@@ -2791,6 +2851,14 @@ class _BillsViewState extends ConsumerState<BillsView> {
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
                             color: statusColor)),
+                    if (_emiLine(bill) case final line?) ...[
+                      const SizedBox(height: 3),
+                      Text(line,
+                          style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: isDark ? Colors.blue.shade200 : const Color(0xFF1D63D2))),
+                    ],
                     if (bill.type == 'Loan' && bill.interestRate != null) ...[
                       const SizedBox(height: 3),
                       Text('Interest Rate: ${bill.interestRate}% p.a.',

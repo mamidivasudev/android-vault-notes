@@ -103,7 +103,10 @@ class CategoryChipBar extends StatelessWidget {
           color: containerBg,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
         ),
-        child: Column(
+        // SafeArea of the sheet itself: the last row stays above the phone's nav buttons.
+        child: SafeArea(
+          top: false,
+          child: Column(
           children: [
             const SizedBox(height: 12),
             Container(
@@ -171,8 +174,7 @@ class CategoryChipBar extends StatelessWidget {
             const Divider(height: 1),
             Expanded(
               child: GridView.builder(
-                // Last row stays above the phone's nav buttons.
-                padding: EdgeInsets.fromLTRB(20, 18, 20, 24 + MediaQuery.viewPaddingOf(context).bottom),
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 2,
                   childAspectRatio: 2.2,
@@ -239,6 +241,7 @@ class CategoryChipBar extends StatelessWidget {
               ),
             ),
           ],
+          ),
         ),
       ),
     );

@@ -96,7 +96,7 @@ class _MedicinesViewState extends ConsumerState<MedicinesView> {
               child: meds.isEmpty
                   ? const ExtrasEmpty(icon: Icons.medication_outlined, text: 'No medicines yet', hint: 'Tap + to add a medicine and its times')
                   : ListView(
-                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 150),
                       children: [
                         if (doses.isNotEmpty && !_selecting) ...[
                           ExtrasHeading('Today', trailing: '$takenCount of ${doses.length} taken'),
@@ -126,7 +126,7 @@ class _MedicinesViewState extends ConsumerState<MedicinesView> {
                         for (final m in meds)
                           Card(
                             margin: const EdgeInsets.symmetric(vertical: 3),
-                            color: _selected.contains(m.id) ? scheme.primary.withValues(alpha: 0.15) : null,
+                            color: _selected.contains(m.id) ? tintedCard(context) : null,
                             child: ListTile(
                               onTap: () => _selecting ? _toggle(m.id) : showMedicineEditor(context, ref, m),
                               onLongPress: () => _selecting

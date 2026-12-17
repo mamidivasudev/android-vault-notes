@@ -142,7 +142,7 @@ class _TablesViewState extends ConsumerState<TablesView> {
               }
 
               return ListView.builder(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 150),
                 itemCount: filteredTables.length,
                 itemBuilder: (context, index) {
                   final table = filteredTables[index];

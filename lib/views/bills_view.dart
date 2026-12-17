@@ -2815,7 +2815,7 @@ class _BillsViewState extends ConsumerState<BillsView> {
         ),
       ),
       color: isSelected
-          ? const Color(0xFF1D63D2).withOpacity(0.08)
+          ? Color.alphaBlend(const Color(0xFF1D63D2).withValues(alpha: 0.10), isDark ? const Color(0xFF1E293B) : Colors.white)
           : (isDark ? const Color(0xFF1E293B) : Colors.white),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),

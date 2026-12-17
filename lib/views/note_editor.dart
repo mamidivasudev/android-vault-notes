@@ -331,7 +331,10 @@ class _NoteEditorState extends ConsumerState<NoteEditor> {
             ),
           ],
         ),
-        body: Padding(
+        // SafeArea keeps the text and the status line above the phone's nav buttons.
+        body: SafeArea(
+          top: false,
+          child: Padding(
           padding: const EdgeInsets.all(16.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -396,6 +399,7 @@ class _NoteEditorState extends ConsumerState<NoteEditor> {
               Expanded(child: _isChecklist ? _buildChecklist(fontSize) : _buildTextBody(fontSize)),
               _buildStatusBar(),
             ],
+          ),
           ),
         ),
         floatingActionButton: widget.isNew

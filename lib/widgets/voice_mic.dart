@@ -222,20 +222,40 @@ class _VoiceMicState extends State<VoiceMic> {
   }
 }
 
-/// Green mic button used above the + button.
-class VoiceFab extends StatelessWidget {
-  final VoidCallback onPressed;
-  final Object? heroTag;
-  const VoiceFab({super.key, required this.onPressed, required this.heroTag});
+/// Blue + button with the green mic above it. Kept small and close together so
+/// the mic stays off the 3-dot menu of the items behind it.
+class AddButtons extends StatelessWidget {
+  final VoidCallback onAdd;
+  final VoidCallback? onVoice; // null = no mic
+  const AddButtons({super.key, required this.onAdd, this.onVoice});
+
+  Widget _button(double size, double iconSize, IconData icon, String tooltip, Color color, VoidCallback onPressed) =>
+      SizedBox.square(
+        dimension: size,
+        child: FloatingActionButton(
+          heroTag: null,
+          tooltip: tooltip,
+          elevation: 4,
+          backgroundColor: color,
+          foregroundColor: Colors.white,
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(size * 0.28)),
+          onPressed: onPressed,
+          child: Icon(icon, size: iconSize),
+        ),
+      );
 
   @override
-  Widget build(BuildContext context) => FloatingActionButton.small(
-        heroTag: heroTag,
-        tooltip: 'Add by voice',
-        backgroundColor: const Color(0xFF10B981),
-        foregroundColor: Colors.white,
-        onPressed: onPressed,
-        child: const Icon(Icons.mic),
+  Widget build(BuildContext context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          if (onVoice != null) ...[
+            _button(38, 22, Icons.mic, 'Add by voice', const Color(0xFF10B981), onVoice!),
+            const SizedBox(height: 6),
+          ],
+          _button(50, 28, Icons.add, 'Add', const Color(0xFF1D63D2), onAdd),
+        ],
       );
 }
 

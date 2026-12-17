@@ -70,13 +70,9 @@ class _LinksViewState extends ConsumerState<LinksView> {
           onFavoriteToggle: () => ref.read(showFavoritesOnlyProvider.notifier).state = !showFavs,
           showPreviewsEnabled: ref.watch(showLinkPreviewsProvider),
           onPreviewsToggle: () => ref.read(showLinkPreviewsProvider.notifier).state = !ref.read(showLinkPreviewsProvider),
-          itemCount: allLinks.where((l) {
-            final matchCat = currentSelectedCat == 'All' || l.category == currentSelectedCat;
-            final matchFav = !showFavs || l.isFavorite;
-            final query = ref.watch(searchQueryProvider).toLowerCase();
-            if (query.isEmpty) return matchCat && matchFav;
-            return matchCat && matchFav && (l.title.toLowerCase().contains(query) || l.url.toLowerCase().contains(query));
-          }).length,
+          itemCount: allLinks
+              .where((l) => l.isShownIn(currentSelectedCat, query: ref.watch(searchQueryProvider), favoritesOnly: showFavs))
+              .length,
         ),
         const Divider(height: 1),
 
@@ -95,12 +91,8 @@ class _LinksViewState extends ConsumerState<LinksView> {
               final query = ref.watch(searchQueryProvider).toLowerCase();
               final sortOrder = ref.watch(sortOrderProvider);
               
-              final filteredLinks = allLinks.where((l) {
-                final matchCat = cat == 'All' || l.category == cat;
-                final matchFav = !showFavs || l.isFavorite;
-                if (query.isEmpty) return matchCat && matchFav;
-                return matchCat && matchFav && (l.title.toLowerCase().contains(query) || l.url.toLowerCase().contains(query));
-              }).toList();
+              final filteredLinks =
+                  allLinks.where((l) => l.isShownIn(cat, query: query, favoritesOnly: showFavs)).toList();
 
               // Sort: Pinned first, then by preference
               filteredLinks.sort((a, b) {
@@ -127,7 +119,7 @@ class _LinksViewState extends ConsumerState<LinksView> {
 
 
               return ListView.builder(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 80),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 150),
                 itemCount: filteredLinks.length,
                 itemBuilder: (context, index) {
                   final link = filteredLinks[index];

@@ -905,6 +905,8 @@ void showExpenseOptions(BuildContext context, WidgetRef ref, Expense exp) {
                 Navigator.pop(sheetContext);
               },
             ),
+            // Loan EMIs stay in their own category.
+            if (!isEmi)
             ListTile(
               leading: const Icon(Icons.move_to_inbox, color: Color(0xFF1D63D2)),
               title: const Text('Move to Category'),

@@ -168,7 +168,7 @@ class _ImportantDatesViewState extends ConsumerState<ImportantDatesView> {
       }
       return Card(
         margin: const EdgeInsets.symmetric(vertical: 3),
-        color: selected ? scheme.primary.withValues(alpha: 0.15) : highlight ? scheme.primary.withValues(alpha: 0.10) : null,
+        color: selected ? tintedCard(context) : highlight ? tintedCard(context, 0.10) : null,
         child: ListTile(
           contentPadding: const EdgeInsets.symmetric(horizontal: 12),
           horizontalTitleGap: 12,
@@ -246,7 +246,7 @@ class _ImportantDatesViewState extends ConsumerState<ImportantDatesView> {
                       hint: 'Tap + to add household items (like gas used date), birthdays or anniversaries.',
                     )
                   : ListView(
-                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 150),
                       children: [
                         for (final type in sinceOrder) ...[
                           ExtrasHeading(type),

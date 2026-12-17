@@ -489,25 +489,7 @@ class _GroceryViewState extends ConsumerState<GroceryView> {
           Positioned(
             right: 16,
             bottom: 16,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                // Say several items at once.
-                VoiceFab(heroTag: 'voice_grocery', onPressed: () => showVoiceGrocery(context)),
-                const SizedBox(height: 12),
-                FloatingActionButton(
-                  heroTag: 'grocery_add_item',
-                  tooltip: 'Add item',
-                  elevation: 4,
-                  backgroundColor: const Color(0xFF1D63D2),
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                  onPressed: _openQuickAddSheet,
-                  child: const Icon(Icons.add, size: 30),
-                ),
-              ],
-            ),
+            child: AddButtons(onAdd: _openQuickAddSheet, onVoice: () => showVoiceGrocery(context)),
           ),
       ],
     );

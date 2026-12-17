@@ -588,7 +588,13 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
         key: _scaffoldKey,
         drawer: isEditingTable ? null : _buildDrawer(vaultPath),
         appBar: (isEditingTable || _currentIndex == 8 || _currentIndex == 9) ? null : _buildAppBar(isSelectionMode, selectedNotes.length, selectedExpenses.length, vaultPath),
-        body: Column(
+        // Without the tab bar the list would run behind the phone's own buttons.
+        body: SafeArea(
+          top: false,
+          left: false,
+          right: false,
+          bottom: isSelectionMode || (_currentIndex >= 4 && _currentIndex <= 6),
+          child: Column(
           children: [
             if (ref.watch(syncProvider) == SyncStatus.syncing)
               SafeArea(
@@ -622,6 +628,7 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
               ),
             Expanded(child: _buildBody()),
           ],
+          ),
         ),
         // Hidden only on the menu-only screens (4-6: Recycle Bin, …); every tab keeps it.
         bottomNavigationBar: (isSelectionMode || isEditingTable || (_currentIndex >= 4 && _currentIndex <= 6))
@@ -679,28 +686,15 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
             : HideOnScroll(
                 // a new tab starts with the buttons showing
                 key: ValueKey(_currentIndex),
-                child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  // Notes / Expenses: small mic above + to add by voice.
-                  if (_currentIndex == 0 || _currentIndex == 1) ...[
-                    VoiceFab(
-                      heroTag: 'voice_tab_$_currentIndex',
-                      onPressed: () => _currentIndex == 0 ? showVoiceNote(context) : showVoiceExpense(context),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  FloatingActionButton(
-                        onPressed: _handleFabPress,
-                        elevation: 4,
-                        backgroundColor: const Color(0xFF1D63D2),
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                        child: const Icon(Icons.add, size: 30),
-                      ),
-                ],
-              )),
+                child: AddButtons(
+                  onAdd: _handleFabPress,
+                  // Notes / Expenses: mic above + to add by voice.
+                  onVoice: switch (_currentIndex) {
+                    0 => () => showVoiceNote(context),
+                    1 => () => showVoiceExpense(context),
+                    _ => null,
+                  },
+                )),
       ),
     );
   }
@@ -1977,28 +1971,9 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
         }()),
         actions: [
           IconButton(
-            icon: Icon(
-              (() {
-                if (_currentIndex == 0) {
-                  ref.watch(notesProvider);
-                  ref.watch(selectedCategoryProvider);
-                  final visible = _visibleNoteIds(ref);
-                  final selected = ref.watch(selectedNotesProvider);
-                  return (visible.isNotEmpty && visible.every(selected.contains)) ? Icons.check_box : Icons.check_box_outline_blank;
-                }
-                if (_currentIndex == 1) return (ref.watch(selectedExpensesProvider).length == ref.watch(expensesProvider).length && ref.watch(expensesProvider).isNotEmpty) ? Icons.check_box : Icons.check_box_outline_blank;
-                if (_currentIndex == 7) return (ref.watch(selectedBillsProvider).length == ref.watch(billsProvider).length && ref.watch(billsProvider).isNotEmpty) ? Icons.check_box : Icons.check_box_outline_blank;
-                if (_currentIndex == 10) return (ref.watch(selectedGroceryProvider).length == ref.watch(groceryProvider).length && ref.watch(groceryProvider).isNotEmpty) ? Icons.check_box : Icons.check_box_outline_blank;
-                return (ref.watch(selectedLinksProvider).length == ref.watch(linkItemsProvider).length && ref.watch(linkItemsProvider).isNotEmpty) ? Icons.check_box : Icons.check_box_outline_blank;
-              })()
-            ),
-            onPressed: _currentIndex == 0
-                ? _selectAllNotes
-                : (_currentIndex == 1
-                    ? _selectAllExpenses
-                    : (_currentIndex == 7
-                        ? _selectAllBills
-                        : (_currentIndex == 10 ? _selectAllGrocery : _selectAllLinks))),
+            tooltip: 'Select all',
+            icon: Icon(_allVisibleSelected(watch: true) ? Icons.check_box : Icons.check_box_outline_blank),
+            onPressed: _toggleSelectAll,
           ),
           if (_currentIndex == 10 && !ref.watch(grocerySelectBoughtProvider))
             IconButton(
@@ -2016,7 +1991,8 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
                         ? _deleteSelectedBills
                         : (_currentIndex == 10 ? _deleteSelectedGrocery : _deleteSelectedLinks))),
           ),
-          if (_currentIndex == 0 || _currentIndex == 1 || _currentIndex == 2)
+          // Loan EMIs stay in their own category, so they can't be moved.
+          if (_currentIndex == 0 || (_currentIndex == 1 && _selectedEmiCount() == 0) || _currentIndex == 2)
             IconButton(
               icon: const Icon(Icons.drive_file_move),
               onPressed: _currentIndex == 0 
@@ -2478,26 +2454,6 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
 
 
 
-  void _selectAllGrocery() {
-    ref.read(isSelectionModeProvider.notifier).setState(true);
-    // Only the tab being shown, never items hidden on the other tab.
-    final onBought = ref.read(grocerySelectBoughtProvider);
-    final list = ref.read(selectedGroceryListProvider);
-    final allIds = ref
-        .read(groceryProvider)
-        .where((g) => g.isPurchased == onBought && (list == kAllGroceryLists || g.listName == list))
-        .map((g) => g.id)
-        .toSet();
-    final selectedIds = ref.read(selectedGroceryProvider);
-    
-    if (selectedIds.length == allIds.length && allIds.isNotEmpty) {
-      ref.read(selectedGroceryProvider.notifier).clear();
-    } else {
-      ref.read(selectedGroceryProvider.notifier).selectAll(allIds);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${allIds.length} groceries selected')));
-    }
-  }
-
   Future<void> _markSelectedGroceryBought() async {
     final ids = ref.read(selectedGroceryProvider);
     if (ids.isEmpty) {
@@ -2568,56 +2524,88 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
     return ref.read(filteredNotesProvider(scope)).map((n) => n.id).toSet();
   }
 
-  void _selectAllNotes() {
-    ref.read(isSelectionModeProvider.notifier).setState(true);
-    final allIds = _visibleNoteIds(ref);
-    final selectedIds = ref.read(selectedNotesProvider);
-    if (allIds.isNotEmpty && allIds.every(selectedIds.contains)) {
-      ref.read(selectedNotesProvider.notifier).clear();
-    } else {
-      ref.read(selectedNotesProvider.notifier).selectAll(allIds);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${allIds.length} notes selected')));
+  /// Ids on the screen in the current tab: its category, search and favourites.
+  Set<String> _visibleIds() {
+    final query = ref.read(searchQueryProvider);
+    final favoritesOnly = ref.read(showFavoritesOnlyProvider);
+    switch (_currentIndex) {
+      case 0:
+        return _visibleNoteIds(ref);
+      case 1:
+        final category = ref.read(selectedExpenseCategoryProvider);
+        return {
+          for (final e in ref.read(expensesProvider))
+            if (e.isShownIn(category, query: query, favoritesOnly: favoritesOnly)) e.id,
+        };
+      case 7:
+        return {for (final b in ref.read(billsProvider)) b.id};
+      case 10:
+        // Only the tab being shown, never items hidden on the other tab.
+        final onBought = ref.read(grocerySelectBoughtProvider);
+        final list = ref.read(selectedGroceryListProvider);
+        return {
+          for (final g in ref.read(groceryProvider))
+            if (g.isPurchased == onBought && (list == kAllGroceryLists || g.listName == list)) g.id,
+        };
+      default:
+        final category = ref.read(selectedLinkCategoryProvider);
+        return {
+          for (final l in ref.read(linkItemsProvider))
+            if (l.isShownIn(category, query: query, favoritesOnly: favoritesOnly)) l.id,
+        };
     }
   }
-  void _selectAllExpenses() {
+
+  /// True when everything on the screen is ticked. [watch] redraws on changes.
+  bool _allVisibleSelected({bool watch = false}) {
+    if (watch) {
+      for (final p in [
+        notesProvider, selectedCategoryProvider, expensesProvider, selectedExpenseCategoryProvider, //
+        linkItemsProvider, selectedLinkCategoryProvider, billsProvider, groceryProvider,
+        selectedGroceryListProvider, grocerySelectBoughtProvider, searchQueryProvider, showFavoritesOnlyProvider,
+      ]) {
+        ref.watch(p);
+      }
+    }
+    final selected = switch (_currentIndex) {
+      0 => ref.read(selectedNotesProvider),
+      1 => ref.read(selectedExpensesProvider),
+      7 => ref.read(selectedBillsProvider),
+      10 => ref.read(selectedGroceryProvider),
+      _ => ref.read(selectedLinksProvider),
+    };
+    final visible = _visibleIds();
+    return visible.isNotEmpty && visible.every(selected.contains);
+  }
+
+  void _toggleSelectAll() {
+    final ids = _allVisibleSelected() ? <String>{} : _visibleIds();
     ref.read(isSelectionModeProvider.notifier).setState(true);
-    final currentCat = ref.read(selectedExpenseCategoryProvider);
-    final expenses = ref.read(expensesProvider);
-    final filtered = currentCat == 'All' ? expenses : expenses.where((e) => e.category == currentCat);
-    final allIds = filtered.map((e) => e.id).toSet();
-    final selectedIds = ref.read(selectedExpensesProvider);
-    if (selectedIds.length == allIds.length && allIds.isNotEmpty) {
-      ref.read(selectedExpensesProvider.notifier).clear();
-    } else {
-      ref.read(selectedExpensesProvider.notifier).selectAll(allIds);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${allIds.length} expenses selected')));
+    switch (_currentIndex) {
+      case 0:
+        ref.read(selectedNotesProvider.notifier).selectAll(ids);
+      case 1:
+        ref.read(selectedExpensesProvider.notifier).selectAll(ids);
+      case 7:
+        ref.read(selectedBillsProvider.notifier).selectAll(ids);
+      case 10:
+        ref.read(selectedGroceryProvider.notifier).selectAll(ids);
+      default:
+        ref.read(selectedLinksProvider.notifier).selectAll(ids);
     }
   }
-  void _selectAllLinks() {
-    ref.read(isSelectionModeProvider.notifier).setState(true);
-    final currentCat = ref.read(selectedLinkCategoryProvider);
-    final links = ref.read(linkItemsProvider);
-    final filtered = currentCat == 'All' ? links : links.where((l) => l.category == currentCat);
-    final allIds = filtered.map((l) => l.id).toSet();
-    final selectedIds = ref.read(selectedLinksProvider);
-    if (selectedIds.length == allIds.length && allIds.isNotEmpty) {
-      ref.read(selectedLinksProvider.notifier).clear();
-    } else {
-      ref.read(selectedLinksProvider.notifier).selectAll(allIds);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${allIds.length} links selected')));
-    }
+
+  /// How many of the selected expenses are EMIs of a loan in Bills.
+  int _selectedEmiCount() {
+    final selected = ref.read(selectedExpensesProvider);
+    final bills = ref.read(billsProvider);
+    return ref.read(expensesProvider).where((e) {
+      if (!selected.contains(e.id)) return false;
+      final loan = EmiTotals.loanFor(e.category, bills);
+      return loan != null && EmiTotals.isEmi(e, loan);
+    }).length;
   }
-  void _selectAllBills() {
-    ref.read(isSelectionModeProvider.notifier).setState(true);
-    final allIds = ref.read(billsProvider).map((b) => b.id).toSet();
-    final selectedIds = ref.read(selectedBillsProvider);
-    if (selectedIds.length == allIds.length && allIds.isNotEmpty) {
-      ref.read(selectedBillsProvider.notifier).clear();
-    } else {
-      ref.read(selectedBillsProvider.notifier).selectAll(allIds);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${allIds.length} bills selected')));
-    }
-  }
+
   void _deleteSelectedNotes() {
     final selectedIds = ref.read(selectedNotesProvider).toList();
     showDialog(
@@ -2640,11 +2628,13 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
 
   void _deleteSelectedExpenses() {
     final selectedIds = ref.read(selectedExpensesProvider).toList();
+    final emis = _selectedEmiCount();
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Delete Expenses?'),
-        content: Text('Move ${selectedIds.length} expense${selectedIds.length == 1 ? '' : 's'} to Recycle Bin?'),
+        title: Text(emis > 0 ? 'Delete loan EMIs?' : 'Delete Expenses?'),
+        content: Text('${emis > 0 ? '⚠️ $emis of these ${emis == 1 ? 'is a loan EMI' : 'are loan EMIs'}. Your loan totals in Expenses will change.\n\n' : ''}'
+            'Move ${selectedIds.length} expense${selectedIds.length == 1 ? '' : 's'} to Recycle Bin?'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
           TextButton(onPressed: () {

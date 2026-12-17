@@ -182,7 +182,7 @@ class _NotesViewState extends ConsumerState<NotesView> {
               onMorePressed: () => showNoteOptions(context, ref, note),
             );
 
-        const padding = EdgeInsets.only(left: 8, right: 8, top: 12, bottom: 90);
+        const padding = EdgeInsets.only(left: 8, right: 8, top: 12, bottom: 150);
 
         // ── Grid (two staggered columns) ──
         if (isGrid) {

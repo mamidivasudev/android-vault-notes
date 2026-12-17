@@ -86,6 +86,18 @@ void main() {
     });
   });
 
+  test('Select all picks only what the list shows', () {
+    Expense e(String title, String category, {String type = 'Out', bool fav = false}) =>
+        Expense(title: title, amount: 30, type: type, category: category, date: january, isFavorite: fav);
+    expect(e('tea', 'Food').isShownIn('Food'), isTrue);
+    expect(e('tea', 'Food').isShownIn('Axis Loan EMI'), isFalse);
+    expect(e('tea', 'Food').isShownIn('All', query: 'milk'), isFalse);
+    expect(e('Tea', 'Food').isShownIn('All', query: 'TEA'), isTrue);
+    expect(e('tea', 'Food').isShownIn('Food', favoritesOnly: true), isFalse);
+    expect(e('EMI 4', 'Axis Loan EMI', type: kUnpaidEmi).isShownIn('All'), isFalse);
+    expect(e('EMI 4', 'Axis Loan EMI', type: kUnpaidEmi).isShownIn('Axis Loan EMI'), isTrue);
+  });
+
   test('the last EMI pays only what is left', () {
     final b = loan(left: 10000, paid: 59).markedPaid(january);
     expect(b.amount, 0);

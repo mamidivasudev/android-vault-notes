@@ -45,7 +45,7 @@ class _ExpensesViewState extends ConsumerState<ExpensesView> {
   }
 
   // The EMI list of a loan's category, scrolled by its Paid / Unpaid buttons.
-  static const double _emiListEnd = 150;
+  static const double _listEnd = 150;
   final Map<String, ScrollController> _emiScroll = {};
   final Map<String, GlobalKey> _firstPaidEmiKeys = {};
 
@@ -120,13 +120,10 @@ class _ExpensesViewState extends ConsumerState<ExpensesView> {
           onFavoriteToggle: () {
             ref.read(showFavoritesOnlyProvider.notifier).state = !ref.read(showFavoritesOnlyProvider);
           },
-          itemCount: allExpenses.where((e) {
-            final matchCat = currentSelectedCat == 'All' ? e.type != kUnpaidEmi : e.category == currentSelectedCat;
-            final matchFav = !ref.watch(showFavoritesOnlyProvider) || e.isFavorite;
-            final query = ref.watch(searchQueryProvider).toLowerCase();
-            if (query.isEmpty) return matchCat && matchFav;
-            return matchCat && matchFav && (e.title.toLowerCase().contains(query) || e.amount.toString().contains(query));
-          }).length,
+          itemCount: allExpenses
+              .where((e) => e.isShownIn(currentSelectedCat,
+                  query: ref.watch(searchQueryProvider), favoritesOnly: ref.watch(showFavoritesOnlyProvider)))
+              .length,
           trailingActions: [
             PopupMenuButton<String>(
               icon: Icon(Icons.more_vert, size: 19, color: Theme.of(context).colorScheme.primary),
@@ -565,7 +562,7 @@ class _ExpensesViewState extends ConsumerState<ExpensesView> {
     if (index < 0 || controller == null || !controller.hasClients) return;
     final position = controller.position;
     // Rows are built only when on screen, so go near the row first...
-    final rowHeight = (position.maxScrollExtent + position.viewportDimension - _emiListEnd) / count;
+    final rowHeight = (position.maxScrollExtent + position.viewportDimension - _listEnd) / count;
     await controller.animateTo(
       (rowHeight * index).clamp(0.0, position.maxScrollExtent),
       duration: const Duration(milliseconds: 500),
@@ -656,13 +653,8 @@ class _ExpensesViewState extends ConsumerState<ExpensesView> {
     final query = ref.watch(searchQueryProvider).toLowerCase();
     final showFavs = ref.watch(showFavoritesOnlyProvider);
     
-    final filteredExpenses = allExpenses.where((e) {
-      // EMIs still to be paid are only listed in their own category.
-      final matchCat = category == 'All' ? e.type != kUnpaidEmi : e.category == category;
-      final matchFav = !showFavs || e.isFavorite;
-      if (query.isEmpty) return matchCat && matchFav;
-      return matchCat && matchFav && (e.title.toLowerCase().contains(query) || e.amount.toString().contains(query));
-    }).toList();
+    final filteredExpenses =
+        allExpenses.where((e) => e.isShownIn(category, query: query, favoritesOnly: showFavs)).toList();
 
     final emi = EmiTotals.forCategory(
       category,
@@ -716,8 +708,8 @@ class _ExpensesViewState extends ConsumerState<ExpensesView> {
       final firstPaid = emi == null ? -1 : filteredExpenses.indexWhere((e) => emi.emiIds.contains(e.id));
       final list = ListView.builder(
         controller: emi == null ? null : _emiScroll.putIfAbsent(category, ScrollController.new),
-        // Room at the end so the + and mic buttons never cover the last EMI.
-        padding: EdgeInsets.fromLTRB(16, emi != null ? 0 : 8, 16, emi != null ? _emiListEnd : 8),
+        // Room at the end so the + and mic buttons never cover the last one.
+        padding: EdgeInsets.fromLTRB(16, emi != null ? 0 : 8, 16, _listEnd),
         itemCount: filteredExpenses.length,
         itemBuilder: (context, index) {
           final exp = filteredExpenses[index];
@@ -809,7 +801,7 @@ class _ExpensesViewState extends ConsumerState<ExpensesView> {
     }
 
     return ListView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, _listEnd),
       itemCount: groupedItems.length,
       itemBuilder: (context, index) {
         final item = groupedItems[index];

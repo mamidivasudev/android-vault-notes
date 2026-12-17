@@ -53,7 +53,9 @@ class ExpenseCard extends ConsumerWidget {
       margin: const EdgeInsets.only(bottom: 8),
       elevation: isSelected ? 4 : 0,
       color: isSelected
-          ? Theme.of(context).colorScheme.primary.withOpacity(0.08)
+          // Solid: a see-through card shows its own shadow as dark grey.
+          ? Color.alphaBlend(Theme.of(context).colorScheme.primary.withValues(alpha: 0.10),
+              isDark ? const Color(0xFF0F172A) : Colors.white)
           : (isDark ? const Color(0xFF0F172A) : Colors.white),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),

@@ -216,6 +216,27 @@ class Expense {
 /// out of every total until it is marked as paid.
 const String kUnpaidEmi = 'Unpaid';
 
+/// Whether a list shows this item. Select all uses the same rule, so it never
+/// picks (or deletes) something that is not on the screen.
+extension ExpenseFilter on Expense {
+  bool isShownIn(String category, {String query = '', bool favoritesOnly = false}) {
+    // EMIs still to be paid are only listed in their own category.
+    if (category == 'All' ? type == kUnpaidEmi : this.category != category) return false;
+    if (favoritesOnly && !isFavorite) return false;
+    final q = query.toLowerCase();
+    return q.isEmpty || title.toLowerCase().contains(q) || amount.toString().contains(q);
+  }
+}
+
+extension LinkFilter on LinkItem {
+  bool isShownIn(String category, {String query = '', bool favoritesOnly = false}) {
+    if (category != 'All' && this.category != category) return false;
+    if (favoritesOnly && !isFavorite) return false;
+    final q = query.toLowerCase();
+    return q.isEmpty || title.toLowerCase().contains(q) || url.toLowerCase().contains(q);
+  }
+}
+
 extension EmiMonth on Expense {
   /// An unpaid EMI of a later month. EMIs are auto debited, so one can be
   /// marked as paid only from the 1st of its own month.

@@ -124,7 +124,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       body: Container(
         decoration: const BoxDecoration(gradient: AppGradients.background),
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
+          padding: EdgeInsets.fromLTRB(20, 8, 20, 24 + MediaQuery.viewPaddingOf(context).bottom),
           children: [
             // ── Google Drive Section ─────────────────────────────
             // Handled centrally in the main app backup menu.

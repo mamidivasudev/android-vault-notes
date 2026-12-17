@@ -249,13 +249,13 @@ class _JournalViewState extends ConsumerState<JournalView> {
                           : 'Try other words',
                     )
                   : ListView(
-                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 96),
+                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 150),
                       children: [
                         for (final e in entries)
                           Card(
                             margin: const EdgeInsets.symmetric(vertical: 4),
                             color: _selected.contains(e.id)
-                                ? scheme.primary.withValues(alpha: 0.15)
+                                ? tintedCard(context)
                                 : null,
                             child: InkWell(
                               borderRadius: BorderRadius.circular(12),

@@ -16,25 +16,7 @@ class ExtrasScaffold extends StatelessWidget {
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: child,
-      floatingActionButton: HideOnScroll(child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          if (onVoice != null) ...[
-            VoiceFab(heroTag: null, onPressed: onVoice!),
-            const SizedBox(height: 12),
-          ],
-          FloatingActionButton(
-            heroTag: null,
-            onPressed: onAdd,
-            elevation: 4,
-            backgroundColor: const Color(0xFF1D63D2),
-            foregroundColor: Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            child: const Icon(Icons.add, size: 30),
-          ),
-        ],
-      )),
+      floatingActionButton: HideOnScroll(child: AddButtons(onAdd: onAdd, onVoice: onVoice)),
     );
   }
 }
@@ -182,6 +164,16 @@ class DateField extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Background of a selected card. Solid: a see-through card shows its own
+/// shadow as dark grey.
+Color tintedCard(BuildContext context, [double alpha = 0.15]) {
+  final theme = Theme.of(context);
+  return Color.alphaBlend(
+    theme.colorScheme.primary.withValues(alpha: alpha),
+    theme.cardTheme.color ?? theme.colorScheme.surfaceContainerLow,
+  );
 }
 
 /// "₹1,250" / "₹49.5".

@@ -73,9 +73,9 @@ class _NotesViewState extends ConsumerState<NotesView> {
             categories: categories,
             selectedCategory: currentSelectedCat,
             onSelected: (cat) => ref.read(selectedCategoryProvider.notifier).state = cat,
-            onLongPress: (cat) => cat == 'General' ? null : showCategoryOptions(context, ref, cat),
+            onLongPress: (cat) => showCategoryActions(context, noteCategoryActions(context, ref, cat)),
             onAddPressed: () => addCategory(context, ref),
-            onManagePressed: () => manageCategoriesDialog(context, ref),
+            actionsFor: (cat) => noteCategoryActions(context, ref, cat),
             chipKeys: _chipKeys,
             showFavoritesOnly: ref.watch(showFavoritesOnlyProvider),
             onFavoriteToggle: () {

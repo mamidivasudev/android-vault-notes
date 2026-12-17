@@ -11,7 +11,7 @@ import 'package:share_plus/share_plus.dart';
 import '../models.dart';
 import '../providers.dart';
 import '../utils/grocery_catalog.dart';
-import '../main_helpers.dart' show addGroceryList, manageGroceryListsDialog;
+import '../main_helpers.dart' show addGroceryList, groceryCategoryActions, manageGroceryListsDialog;
 import '../utils/undo_helpers.dart';
 import '../widgets/category_chip_bar.dart';
 import '../widgets/top_toast.dart';
@@ -472,6 +472,7 @@ class _GroceryViewState extends ConsumerState<GroceryView> {
               onSelected: (c) => ref.read(selectedGroceryListProvider.notifier).state = c,
               onAddPressed: () => addGroceryList(context, ref),
               onManagePressed: () => _openGrocerySettings(items, bought),
+              actionsFor: (c) => groceryCategoryActions(context, ref, c),
               chipKeys: _listChipKeys,
               showFavoritesOnly: false,
               onFavoriteToggle: () {},

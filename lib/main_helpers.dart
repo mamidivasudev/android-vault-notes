@@ -14,6 +14,7 @@ import 'dialogs/link_dialog.dart';
 import 'views/note_editor.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
+import 'widgets/category_chip_bar.dart';
 import 'widgets/note_card.dart' show NoteColors;
 import 'widgets/top_toast.dart';
 
@@ -135,50 +136,6 @@ void addGroceryList(BuildContext context, WidgetRef ref) {
   );
 }
 
-void manageCategoriesDialog(BuildContext context, WidgetRef ref) {
-  showDialog(
-    context: context,
-    builder: (context) => _CategoryManagementDialog(
-      ref: ref,
-      title: 'Manage Note Categories',
-      provider: categoriesProvider,
-      isGeneralProtected: true,
-    ),
-  );
-}
-
-void manageExpenseCategoriesDialog(BuildContext context, WidgetRef ref) {
-  showDialog(
-    context: context,
-    builder: (context) => _CategoryManagementDialog(
-      ref: ref,
-      title: 'Manage Expense Categories',
-      provider: expenseCategoriesProvider,
-      isGeneralProtected: false, // Expenses use 'General', 'Uncategorized', etc.
-      exclude: [
-        'All',
-        'Other',
-        // A loan's EMI category can't be renamed or deleted.
-        for (final c in ref.read(expenseCategoriesProvider))
-          if (EmiTotals.loanFor(c, ref.read(billsProvider)) != null) c,
-      ],
-    ),
-  );
-}
-
-void manageLinkCategoriesDialog(BuildContext context, WidgetRef ref) {
-  showDialog(
-    context: context,
-    builder: (context) => _CategoryManagementDialog(
-      ref: ref,
-      title: 'Manage Link Categories',
-      provider: linkCategoriesProvider,
-      isGeneralProtected: false,
-      exclude: const ['All', 'General'],
-    ),
-  );
-}
-
 void addTableCategory(BuildContext context, WidgetRef ref) {
   final controller = TextEditingController();
   showDialog(
@@ -206,19 +163,6 @@ void addTableCategory(BuildContext context, WidgetRef ref) {
           child: const Text('Add'),
         ),
       ],
-    ),
-  );
-}
-
-void manageTableCategoriesDialog(BuildContext context, WidgetRef ref) {
-  showDialog(
-    context: context,
-    builder: (context) => _CategoryManagementDialog(
-      ref: ref,
-      title: 'Manage Table Categories',
-      provider: tableCategoriesProvider,
-      isGeneralProtected: true,
-      exclude: const ['All', 'All Cards'],
     ),
   );
 }
@@ -1052,41 +996,106 @@ void createNewLink(BuildContext context, WidgetRef ref) {
 
 // --- Note Options ---
 
-void showCategoryOptions(BuildContext context, WidgetRef ref, String category) {
+/// What the 3-dot menu of a Notes category offers. "General" can't be changed.
+List<CategoryAction> noteCategoryActions(BuildContext context, WidgetRef ref, String category) => [
+      if (category != 'General') ...[
+        _editCategoryAction(() => _renameCategoryDialog(context, category, ref.read(categoriesProvider),
+            (name) => ref.read(categoriesProvider.notifier).renameCategory(category, name))),
+        _deleteCategoryAction(() => _deleteCategoryDialog(context, category,
+            'All notes in this category will be moved to the Recycle Bin.',
+            () => ref.read(categoriesProvider.notifier).deleteCategory(category))),
+      ],
+    ];
+
+List<CategoryAction> linkCategoryActions(BuildContext context, WidgetRef ref, String category) => [
+      if (category != 'All' && category != 'General') ...[
+        _editCategoryAction(() => _renameCategoryDialog(context, category, ['All', 'General', ...ref.read(linkCategoriesProvider)],
+            (name) => ref.read(linkCategoriesProvider.notifier).renameCategory(category, name))),
+        _deleteCategoryAction(() => _deleteCategoryDialog(context, category,
+            'All links in this category will be moved to "All".',
+            () => ref.read(linkCategoriesProvider.notifier).deleteCategory(category))),
+      ],
+    ];
+
+List<CategoryAction> tableCategoryActions(BuildContext context, WidgetRef ref, String category) => [
+      if (!const ['All', 'All Cards', 'General'].contains(category)) ...[
+        _editCategoryAction(() => _renameCategoryDialog(context, category, ['All', 'All Cards', 'General', ...ref.read(tableCategoriesProvider)],
+            (name) => ref.read(tableCategoriesProvider.notifier).renameCategory(category, name))),
+        _deleteCategoryAction(() => _deleteCategoryDialog(context, category,
+            'Its tables will be moved to "General".',
+            () => ref.read(tableCategoriesProvider.notifier).deleteCategory(category))),
+      ],
+    ];
+
+List<CategoryAction> groceryCategoryActions(BuildContext context, WidgetRef ref, String category) => [
+      if (category != kAllGroceryLists) ...[
+        _editCategoryAction(() => _renameCategoryDialog(context, category, [kAllGroceryLists, ...ref.read(groceryListsProvider)],
+            (name) => ref.read(groceryListsProvider.notifier).renameCategory(category, name))),
+        _deleteCategoryAction(() => _deleteCategoryDialog(context, category,
+            'Its items are kept in "$kAllGroceryLists".',
+            () => ref.read(groceryListsProvider.notifier).deleteCategories([category]))),
+      ],
+    ];
+
+/// A loan's EMI category can't be renamed or deleted; every category can have a budget.
+List<CategoryAction> expenseCategoryActions(BuildContext context, WidgetRef ref, String category) {
+  final categories = ref.read(expenseCategoriesProvider);
+  final isProtected = const ['All', 'General', 'Other'].contains(category) ||
+      EmiTotals.loanFor(category, ref.read(billsProvider)) != null;
+  final moveTo = categories.where((c) => c != category).firstOrNull;
+  return [
+    if (!isProtected) ...[
+      _editCategoryAction(() => _renameCategoryDialog(context, category, ['All', ...categories],
+          (name) => ref.read(expenseCategoriesProvider.notifier).renameCategory(category, name))),
+      _deleteCategoryAction(() => _deleteCategoryDialog(context, category,
+          moveTo == null ? '' : 'Its expenses will be moved to "$moveTo".',
+          () => ref.read(expenseCategoriesProvider.notifier).deleteCategory(category))),
+    ],
+    CategoryAction(
+      label: 'Set Monthly Budget',
+      icon: Icons.account_balance_wallet_outlined,
+      color: const Color(0xFF1D63D2),
+      onTap: () => _showBudgetDialog(context, ref, category),
+    ),
+  ];
+}
+
+CategoryAction _editCategoryAction(VoidCallback onTap) =>
+    CategoryAction(label: 'Edit', icon: Icons.edit, onTap: onTap);
+
+CategoryAction _deleteCategoryAction(VoidCallback onTap) =>
+    CategoryAction(label: 'Delete', icon: Icons.delete_outline, color: Colors.red, onTap: onTap);
+
+/// The same choices as the 3-dot menu, opened with a long press on a category.
+void showCategoryActions(BuildContext context, List<CategoryAction> actions) {
+  if (actions.isEmpty) return;
   showModalBottomSheet(
     context: context,
     builder: (sheetContext) => SafeArea(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          ListTile(
-            leading: const Icon(Icons.edit),
-            title: const Text('Rename Category'),
-            onTap: () {
-              Navigator.pop(sheetContext);
-              _renameCategoryManual(context, ref, category);
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.delete_outline, color: Colors.red),
-            title: const Text('Delete', style: TextStyle(color: Colors.red)),
-            onTap: () {
-              Navigator.pop(sheetContext);
-              _confirmDeleteCategory(context, ref, category);
-            },
-          ),
+          for (final a in actions)
+            ListTile(
+              leading: Icon(a.icon, color: a.color),
+              title: Text(a.label),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                a.onTap();
+              },
+            ),
         ],
       ),
     ),
   );
 }
 
-void _renameCategoryManual(BuildContext context, WidgetRef ref, String oldName) {
+void _renameCategoryDialog(BuildContext context, String oldName, List<String> existing, ValueChanged<String> onRename) {
   final controller = TextEditingController(text: oldName);
   showDialog(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text('Rename Category'),
+      title: const Text('Edit Category'),
       content: TextField(controller: controller, autofocus: true),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
@@ -1094,109 +1103,31 @@ void _renameCategoryManual(BuildContext context, WidgetRef ref, String oldName) 
           onPressed: () {
             final newName = controller.text.trim();
             if (newName.isEmpty) return;
-            if (newName != oldName && ref.read(categoriesProvider).contains(newName)) {
-              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('A category named "$newName" already exists')));
+            if (existing.any((c) => c != oldName && c.toLowerCase() == newName.toLowerCase())) {
+              showTopToast(context, '"$newName" already exists', icon: Icons.info, color: kToastBlue);
               return;
             }
-            ref.read(categoriesProvider.notifier).renameCategory(oldName, newName);
+            if (newName != oldName) onRename(newName);
             Navigator.pop(context);
           },
-          child: const Text('Rename'),
+          child: const Text('Save'),
         ),
       ],
     ),
   );
 }
 
-void _confirmDeleteCategory(BuildContext context, WidgetRef ref, String category) {
+void _deleteCategoryDialog(BuildContext context, String category, String note, VoidCallback onDelete) {
   showDialog(
     context: context,
     builder: (context) => AlertDialog(
       title: const Text('Delete Category?'),
-      content: Text('Are you sure you want to delete "$category"? All notes in this category will be moved to the Recycle Bin.'),
+      content: Text('Are you sure you want to delete "$category"? $note'.trim()),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
         TextButton(
           onPressed: () {
-            ref.read(categoriesProvider.notifier).deleteCategory(category);
-            Navigator.pop(context);
-          },
-          child: const Text('Delete', style: TextStyle(color: Colors.red)),
-        ),
-      ],
-    ),
-  );
-}
-
-// --- Link Options ---
-
-void showLinkCategoryOptions(BuildContext context, WidgetRef ref, String category) {
-  showModalBottomSheet(
-    context: context,
-    builder: (sheetContext) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ListTile(
-            leading: const Icon(Icons.edit),
-            title: const Text('Rename Category'),
-            onTap: () {
-              Navigator.pop(sheetContext);
-              _renameLinkCategoryManual(context, ref, category);
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.delete_outline, color: Colors.red),
-            title: const Text('Delete', style: TextStyle(color: Colors.red)),
-            onTap: () {
-              Navigator.pop(sheetContext);
-              _confirmDeleteLinkCategory(context, ref, category);
-            },
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
-void _renameLinkCategoryManual(BuildContext context, WidgetRef ref, String oldName) {
-  final controller = TextEditingController(text: oldName);
-  showDialog(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: const Text('Rename Category'),
-      content: TextField(controller: controller, autofocus: true),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        TextButton(
-          onPressed: () {
-            final newName = controller.text.trim();
-            if (newName.isEmpty) return;
-            if (newName != oldName && ref.read(linkCategoriesProvider).contains(newName)) {
-              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('A category named "$newName" already exists')));
-              return;
-            }
-            ref.read(linkCategoriesProvider.notifier).renameCategory(oldName, newName);
-            Navigator.pop(context);
-          },
-          child: const Text('Rename'),
-        ),
-      ],
-    ),
-  );
-}
-
-void _confirmDeleteLinkCategory(BuildContext context, WidgetRef ref, String category) {
-  showDialog(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: const Text('Delete Category?'),
-      content: Text('Are you sure you want to delete "$category"? All links in this category will be moved to "All".'),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        TextButton(
-          onPressed: () {
-            ref.read(linkCategoriesProvider.notifier).deleteCategory(category);
+            onDelete();
             Navigator.pop(context);
           },
           child: const Text('Delete', style: TextStyle(color: Colors.red)),
@@ -1235,53 +1166,6 @@ void addExpenseCategory(BuildContext context, WidgetRef ref) {
           child: const Text('Add'),
         ),
       ],
-    ),
-  );
-}
-
-void showExpenseCategoryOptions(BuildContext context, WidgetRef ref, String category) {
-  final isEmi = EmiTotals.loanFor(category, ref.read(billsProvider)) != null;
-  showModalBottomSheet(
-    context: context,
-    builder: (sheetContext) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (isEmi)
-            const ListTile(
-              leading: Icon(Icons.lock_outline),
-              title: Text('Protected category'),
-              subtitle: Text('It holds your loan EMIs, so it can\'t be renamed or deleted.'),
-            )
-          else if (category != 'General') ...[
-            ListTile(
-              leading: const Icon(Icons.edit),
-              title: const Text('Rename Category'),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                _renameExpenseCategory(context, ref, category);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.delete, color: Colors.red),
-              title: const Text('Delete Category'),
-              onTap: () async {
-                Navigator.pop(sheetContext);
-                if (!await confirmYesNo(context, 'Delete?', 'Delete category "$category"?')) return;
-                ref.read(expenseCategoriesProvider.notifier).deleteCategory(category);
-              },
-            ),
-          ],
-          ListTile(
-            leading: const Icon(Icons.account_balance_wallet_outlined, color: Color(0xFF1D63D2)),
-            title: const Text('Set Monthly Budget'),
-            onTap: () {
-              Navigator.pop(sheetContext);
-              _showBudgetDialog(context, ref, category);
-            },
-          ),
-        ],
-      ),
     ),
   );
 }
@@ -1330,33 +1214,6 @@ void _showBudgetDialog(BuildContext context, WidgetRef ref, String category) {
             Navigator.pop(context);
           },
           child: const Text('Save'),
-        ),
-      ],
-    ),
-  );
-}
-
-void _renameExpenseCategory(BuildContext context, WidgetRef ref, String oldName) {
-  final controller = TextEditingController(text: oldName);
-  showDialog(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: const Text('Rename Category'),
-      content: TextField(controller: controller, autofocus: true),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        TextButton(
-          onPressed: () {
-            final newName = controller.text.trim();
-            if (newName.isEmpty) return;
-            if (newName != oldName && ref.read(expenseCategoriesProvider).contains(newName)) {
-              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('A category named "$newName" already exists')));
-              return;
-            }
-            ref.read(expenseCategoriesProvider.notifier).renameCategory(oldName, newName);
-            Navigator.pop(context);
-          },
-          child: const Text('Rename'),
         ),
       ],
     ),

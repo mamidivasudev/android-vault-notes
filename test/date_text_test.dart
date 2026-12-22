@@ -16,4 +16,14 @@ void main() {
     expect(daysLeftText(reminder, DateTime(2027, 1, 6)), 'Yesterday');
     expect(daysLeftText(reminder, DateTime(2027, 1, 7)), '2 days ago');
   });
+
+  test('months and years left', () {
+    final now = DateTime(2026, 12, 22, 13, 40);
+    expect(daysLeftText(DateTime(2027, 1, 5), now), '14 days left');
+    expect(daysLeftText(DateTime(2027, 3, 1), now), '2 months 7 days left');
+    expect(daysLeftText(DateTime(2027, 1, 22), now), '1 month left');
+    expect(daysLeftText(DateTime(2027, 12, 22), now), '1 year left');
+    expect(daysLeftText(DateTime(2031, 2, 15), now), '4 years 1 month left');
+    expect(daysLeftText(DateTime(2026, 10, 1), now), '2 months 21 days ago');
+  });
 }

@@ -26,6 +26,7 @@ String _emoji(String type) => switch (type) {
       'Birthday' => '🎂',
       'Anniversary' => '💍',
       'Other' => '📅',
+      'Vehicle' => '🛵',
       _ => '📌',
     };
 
@@ -291,36 +292,47 @@ Widget _householdDates(ImportantDate d, DateTime now, ColorScheme scheme) {
           Text(longDate(date), style: bold),
         ],
       );
+  final left = remind == null ? null : daysLeftText(remind, now);
+  final leftText = left == null
+      ? null
+      : Text(
+          left,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w800,
+            color: remind!.isBefore(now) ? Colors.red : Colors.orange.shade800,
+          ),
+        );
+  // Short ("14 days left") stays beside the dates; longer ("2 months 7 days
+  // left") goes on its own line, so the dates keep their size.
+  final below = left != null && left.length > 14;
+  final dates = FittedBox(
+    // Both lines shrink together on a narrow phone.
+    fit: BoxFit.scaleDown,
+    alignment: Alignment.centerLeft,
+    child: Table(
+      defaultColumnWidth: const IntrinsicColumnWidth(),
+      defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+      children: [
+        row('Started Date', d.startDate),
+        if (remind != null) row('Reminder Date', remind),
+      ],
+    ),
+  );
+  if (below) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        dates,
+        Padding(padding: const EdgeInsets.only(top: 2), child: Align(alignment: Alignment.centerRight, child: leftText)),
+      ],
+    );
+  }
   return Row(
     crossAxisAlignment: CrossAxisAlignment.end,
     children: [
-      Expanded(
-        // Both lines shrink together on a narrow phone.
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: Table(
-            defaultColumnWidth: const IntrinsicColumnWidth(),
-            defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-            children: [
-              row('Started Date', d.startDate),
-              if (remind != null) row('Reminder Date', remind),
-            ],
-          ),
-        ),
-      ),
-      if (remind != null)
-        Padding(
-          padding: const EdgeInsets.only(left: 6, bottom: 2),
-          child: Text(
-            daysLeftText(remind, now),
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-              color: remind.isBefore(now) ? Colors.red : Colors.orange.shade800,
-            ),
-          ),
-        ),
+      Expanded(child: dates),
+      if (leftText != null) Padding(padding: const EdgeInsets.only(left: 6, bottom: 2), child: leftText),
     ],
   );
 }

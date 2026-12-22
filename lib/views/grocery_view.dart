@@ -1430,21 +1430,19 @@ class _GroceryRow extends StatelessWidget {
                     ],
                   ],
                 ),
-                PopupMenuButton<String>(
-                  tooltip: 'More',
-                  padding: EdgeInsets.zero,
-                  icon: Icon(Icons.more_vert, size: 20, color: muted),
-                  onSelected: (v) => v == 'back' ? onToggle() : onDelete(),
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(
-                      value: 'back',
-                      child: ListTile(leading: Icon(Icons.undo), title: Text('Move to To buy'), contentPadding: EdgeInsets.zero),
-                    ),
-                    PopupMenuItem(
-                      value: 'delete',
-                      child: ListTile(leading: Icon(Icons.delete_outline, color: Colors.red), title: Text('Delete'), contentPadding: EdgeInsets.zero),
-                    ),
-                  ],
+                // Shown outright (was a 3-dot menu): back to To buy, and delete.
+                const SizedBox(width: 4),
+                IconButton(
+                  tooltip: 'Move to To buy',
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(Icons.undo, size: 21, color: isDark ? Colors.white70 : Colors.black54),
+                  onPressed: onToggle,
+                ),
+                IconButton(
+                  tooltip: 'Delete',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.delete_outline, size: 21, color: Colors.red),
+                  onPressed: onDelete,
                 ),
               ] else ...[
                 const SizedBox(width: 4),

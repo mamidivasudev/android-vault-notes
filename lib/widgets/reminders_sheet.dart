@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 
 import '../models.dart';
 import '../providers.dart';
+import '../utils/date_text.dart';
 import 'top_toast.dart';
 
 const _amber = Color(0xFFF59E0B);
@@ -86,12 +87,10 @@ class _RemindersSheet extends ConsumerWidget {
                         style: TextStyle(color: muted),
                       ),
                     )
-                  : ListView.separated(
+                  : ListView.builder(
                       shrinkWrap: true,
-                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
                       itemCount: reminders.length,
-                      separatorBuilder: (_, _) =>
-                          const Divider(height: 1, indent: 56),
                       itemBuilder: (context, i) {
                         final r = reminders[i];
                         final on = !r.isDismissed;
@@ -102,115 +101,146 @@ class _RemindersSheet extends ConsumerWidget {
                             ? r.description.trim()
                             : null;
                         final faded = on ? null : muted;
-                        return ListTile(
-                          contentPadding: const EdgeInsets.only(
-                            left: 16,
-                            right: 4,
-                          ),
-                          title: Text(
-                            r.title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              color: faded,
+                        // Same look as the Upcoming cards on the Dates tab: icon on the
+                        // left, bold title with "in ..." beside it, grey lines below.
+                        return Card(
+                          margin: const EdgeInsets.symmetric(vertical: 3),
+                          child: ListTile(
+                            contentPadding: const EdgeInsets.only(
+                              left: 12,
+                              right: 0,
                             ),
-                          ),
-                          subtitle: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (message != null)
-                                Text(
-                                  message,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(color: faded),
-                                ),
-                              Text(
-                                DateFormat(
-                                      'd MMM yyyy · h:mm a',
-                                    ).format(r.dateTime) +
-                                    (r.alarm ? '  ·  ⏰ Alarm' : '') +
-                                    (on ? '' : '  ·  Off'),
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  color: !on
-                                      ? muted
-                                      : due
-                                      ? Colors.red
-                                      : _blue,
-                                ),
+                            horizontalTitleGap: 12,
+                            leading: Opacity(
+                              opacity: on ? 1 : 0.4,
+                              child: Text(
+                                r.alarm ? '⏰' : '🔔',
+                                style: const TextStyle(fontSize: 26),
                               ),
-                            ],
-                          ),
-                          // Tap to change date, time or message.
-                          onTap: () =>
-                              showReminderEditor(context, ref, existing: r),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              // Bell: tap to turn the reminder off, tap again to turn it on.
-                              IconButton(
-                                tooltip: on ? 'Turn off' : 'Turn on',
-                                visualDensity: VisualDensity.compact,
-                                icon: Icon(
-                                  !on
-                                      ? Icons.notifications_off_outlined
-                                      : due
-                                      ? Icons.notifications_active
-                                      : Icons.notifications_active_outlined,
-                                  size: 24,
-                                  color: !on
-                                      ? muted
-                                      : due
-                                      ? Colors.red
-                                      : _amber,
-                                ),
-                                onPressed: () async {
-                                  final notifier = ref.read(
-                                    remindersProvider.notifier,
-                                  );
-                                  if (on) {
-                                    await notifier.updateReminder(
-                                      r.copyWith(isDismissed: true),
-                                    );
-                                  } else if (r.dateTime.isAfter(
-                                    DateTime.now(),
-                                  )) {
-                                    await notifier.updateReminder(
-                                      r.copyWith(isDismissed: false),
-                                    );
-                                  } else {
-                                    // Its time has passed: pick a new one; Save turns it on.
-                                    await showReminderEditor(
-                                      context,
-                                      ref,
-                                      existing: r,
-                                    );
-                                  }
-                                },
-                              ),
-                              IconButton(
-                                tooltip: 'Delete',
-                                visualDensity: VisualDensity.compact,
-                                icon: const Icon(
-                                  Icons.delete_outline,
-                                  size: 21,
-                                  color: Colors.red,
-                                ),
-                                onPressed: () async {
-                                  if (!await confirmYesNo(
-                                    context,
-                                    'Delete reminder?',
+                            ),
+                            title: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: Text(
                                     r.title,
-                                  ))
-                                    return;
-                                  await ref
-                                      .read(remindersProvider.notifier)
-                                      .deleteReminder(r.id);
-                                },
-                              ),
-                            ],
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w800,
+                                      color: faded,
+                                    ),
+                                  ),
+                                ),
+                                if (on) ...[
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    _timeLeft(r.dateTime, now),
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w800,
+                                      color: due ? Colors.red : _blue,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                            subtitle: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  DateFormat(
+                                    'd MMM yyyy · h:mm a',
+                                  ).format(r.dateTime),
+                                  style: TextStyle(fontSize: 14, color: muted),
+                                ),
+                                if (message != null)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 2),
+                                    child: Text(
+                                      message,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        color: on
+                                            ? const Color(0xFF60A5FA)
+                                            : muted,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            // Tap to change date, time or message.
+                            onTap: () =>
+                                showReminderEditor(context, ref, existing: r),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                // Bell: tap to turn the reminder off, tap again to turn it on.
+                                IconButton(
+                                  tooltip: on ? 'Turn off' : 'Turn on',
+                                  visualDensity: VisualDensity.compact,
+                                  icon: Icon(
+                                    !on
+                                        ? Icons.notifications_off_outlined
+                                        : due
+                                        ? Icons.notifications_active
+                                        : Icons.notifications_active_outlined,
+                                    size: 24,
+                                    color: !on
+                                        ? muted
+                                        : due
+                                        ? Colors.red
+                                        : _amber,
+                                  ),
+                                  onPressed: () async {
+                                    final notifier = ref.read(
+                                      remindersProvider.notifier,
+                                    );
+                                    if (on) {
+                                      await notifier.updateReminder(
+                                        r.copyWith(isDismissed: true),
+                                      );
+                                    } else if (r.dateTime.isAfter(
+                                      DateTime.now(),
+                                    )) {
+                                      await notifier.updateReminder(
+                                        r.copyWith(isDismissed: false),
+                                      );
+                                    } else {
+                                      // Its time has passed: pick a new one; Save turns it on.
+                                      await showReminderEditor(
+                                        context,
+                                        ref,
+                                        existing: r,
+                                      );
+                                    }
+                                  },
+                                ),
+                                IconButton(
+                                  tooltip: 'Delete',
+                                  visualDensity: VisualDensity.compact,
+                                  icon: const Icon(
+                                    Icons.delete_outline,
+                                    size: 21,
+                                    color: Colors.red,
+                                  ),
+                                  onPressed: () async {
+                                    if (!await confirmYesNo(
+                                      context,
+                                      'Delete reminder?',
+                                      r.title,
+                                    ))
+                                      return;
+                                    await ref
+                                        .read(remindersProvider.notifier)
+                                        .deleteReminder(r.id);
+                                  },
+                                ),
+                              ],
+                            ),
                           ),
                         );
                       },
@@ -561,4 +591,16 @@ class _ReminderEditorState extends ConsumerState<_ReminderEditor> {
       ),
     );
   }
+}
+
+/// "in 25 min", "in 3 hr 10 min", "in 2 days", "Time passed".
+String _timeLeft(DateTime when, DateTime now) {
+  final d = when.difference(now);
+  if (d.inSeconds <= 0) return 'Time passed';
+  if (d.inMinutes < 60) return 'in ${d.inMinutes < 1 ? 1 : d.inMinutes} min';
+  if (d.inHours < 24) {
+    final m = d.inMinutes % 60;
+    return 'in ${d.inHours} hr${m > 0 ? ' $m min' : ''}';
+  }
+  return 'in ${timeSpan(now, when)}';
 }

@@ -142,6 +142,14 @@ class NotesSwipeActionsNotifier extends _PersistedBoolNotifier {
 }
 final notesSwipeActionsProvider = NotifierProvider<NotesSwipeActionsNotifier, bool>(NotesSwipeActionsNotifier.new);
 
+/// One-hand mode: an arrow button slides the screen down so its top is within
+/// reach of a thumb. Turned on or off from the side menu.
+class OneHandModeNotifier extends _PersistedBoolNotifier {
+  @override
+  String get prefsKey => 'one_hand_mode';
+}
+final oneHandModeProvider = NotifierProvider<OneHandModeNotifier, bool>(OneHandModeNotifier.new);
+
 /// Reminder id used for the reminder attached to a note.
 String noteReminderId(String noteId) => 'note_$noteId';
 enum ExpenseSortOrder { dateNewest, dateOldest, amountHighest, amountLowest, atoz, ztoa }

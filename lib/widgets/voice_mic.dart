@@ -1,3 +1,4 @@
+import 'one_hand.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:speech_to_text/speech_to_text.dart';
@@ -250,11 +251,12 @@ class AddButtons extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
+          const OneHandButton(), // one-hand mode arrow, above the mic
           if (onVoice != null) ...[
             _button(38, 22, Icons.mic, 'Add by voice', const Color(0xFF10B981), onVoice!),
             const SizedBox(height: 6),
           ],
-          _button(50, 28, Icons.add, 'Add', const Color(0xFF1D63D2), onAdd),
+          _button(38, 22, Icons.add, 'Add', const Color(0xFF1D63D2), onAdd),
         ],
       );
 }

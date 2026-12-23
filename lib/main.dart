@@ -1,8 +1,9 @@
+import 'widgets/one_hand.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
-import 'package:flutter_animate/flutter_animate.dart';
+// import 'package:flutter_animate/flutter_animate.dart'; // for the hidden "Vasu ❤️ Likki" heart
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -20,6 +21,7 @@ import 'widgets/scroll_nav_bar.dart';
 import 'widgets/voice_expense_sheet.dart';
 import 'widgets/voice_mic.dart';
 import 'widgets/voice_note_grocery.dart';
+import 'widgets/reminders_sheet.dart';
 import 'extras/dates_view.dart';
 import 'extras/journal_view.dart';
 import 'views/expenses_view.dart';
@@ -533,6 +535,11 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
       canPop: false,
       onPopInvoked: (didPop) async {
         if (didPop) return;
+        // Back brings a lowered screen up first.
+        if (ref.read(oneHandLoweredProvider)) {
+          ref.read(oneHandLoweredProvider.notifier).state = false;
+          return;
+        }
         // Back closes the side menu first.
         if (_scaffoldKey.currentState?.isDrawerOpen ?? false) {
           _scaffoldKey.currentState!.closeDrawer();
@@ -584,7 +591,8 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
         );
         if (shouldPop == true) SystemNavigator.pop();
       },
-      child: Scaffold(
+      child: _oneHand(
+        child: Scaffold(
         key: _scaffoldKey,
         drawer: isEditingTable ? null : _buildDrawer(vaultPath),
         appBar: (isEditingTable || _currentIndex == 8 || _currentIndex == 9) ? null : _buildAppBar(isSelectionMode, selectedNotes.length, selectedExpenses.length, vaultPath),
@@ -681,8 +689,9 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
                   );
                 },
               ),
-        floatingActionButton: isSelectionMode || isEditingTable || _currentIndex == 4 || _currentIndex == 8 || _currentIndex == 9 || _currentIndex >= 10
-            ? null
+        floatingActionButton: (isSelectionMode || isEditingTable || _currentIndex == 4 || _currentIndex == 8 || _currentIndex == 9 || _currentIndex >= 10)
+            // Recycle Bin has no add button, so the one-hand arrow shows alone.
+            ? (_currentIndex == 4 && !isSelectionMode && !isEditingTable ? const OneHandButton() : null)
             : HideOnScroll(
                 // a new tab starts with the buttons showing
                 key: ValueKey(_currentIndex),
@@ -695,6 +704,50 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
                     _ => null,
                   },
                 )),
+      ),
+      ),
+    );
+  }
+
+  void _setOneHand(bool v) {
+    ref.read(oneHandModeProvider.notifier).state = v;
+    if (!v) ref.read(oneHandLoweredProvider.notifier).state = false;
+  }
+
+  /// One-hand mode: slides the whole screen down, so the top bar is within reach
+  /// of a thumb. The tab bar stays at the bottom.
+  Widget _oneHand({required Widget child}) {
+    final on = ref.watch(oneHandModeProvider);
+    final lowered = on && ref.watch(oneHandLoweredProvider);
+    final media = MediaQuery.of(context);
+    final drop = lowered ? media.size.height * 0.4 : 0.0;
+    return ColoredBox(
+      color: Theme.of(context).scaffoldBackgroundColor,
+      child: Stack(
+        children: [
+          // Tap the empty space above to bring the screen back up.
+          if (lowered)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: drop,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => ref.read(oneHandLoweredProvider.notifier).state = false,
+              ),
+            ),
+          AnimatedPadding(
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeOut,
+            padding: EdgeInsets.only(top: drop),
+            child: MediaQuery.removePadding(
+              context: context,
+              removeTop: lowered,
+              child: child,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1376,6 +1429,22 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
                     _showCustomizeTabsDialog(context, ref);
                   },
                 ),
+                // One-hand mode on or off.
+                ListTile(
+                  dense: true,
+                  visualDensity: const VisualDensity(horizontal: 0, vertical: -4),
+                  leading: const Icon(Icons.keyboard_double_arrow_down, color: Color(0xFF0EA5E9), size: 22),
+                  title: const Text('One-hand mode', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                  trailing: Transform.scale(
+                    scale: 0.75,
+                    child: Switch(
+                      value: ref.watch(oneHandModeProvider),
+                      activeThumbColor: const Color(0xFF2A5EAF),
+                      onChanged: _setOneHand,
+                    ),
+                  ),
+                  onTap: () => _setOneHand(!ref.read(oneHandModeProvider)),
+                ),
                 ListTile(
                   dense: true,
                   visualDensity: const VisualDensity(horizontal: 0, vertical: -4),
@@ -2043,22 +2112,23 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
                  text: _currentIndex == 1 ? 'My Expenses' : (_currentIndex == 2 ? 'My Links' : (_currentIndex == 3 ? 'My Tables' : (_currentIndex == 4 ? 'Recycle Bin' : ((_currentIndex == 7 ? 'Bills & Subscriptions' : (_currentIndex == 10 ? ' Grocery' : (const {11: 'Medicines', 13: 'Important dates', 14: 'Diary'}[_currentIndex] ?? 'My Notes'))))))),
                 style: GoogleFonts.lexend(fontSize: 18, fontWeight: FontWeight.bold, color: const Color(0xFF1D63D2)),
                 children: [
-                  if (_currentIndex == 0) ...[
-                    TextSpan(
-                      text: '      |      Vasu ',
-                      style: GoogleFonts.lexend(fontSize: 12, fontWeight: FontWeight.w600, color: const Color(0xFF1D63D2).withOpacity(0.95)),
-                    ),
-                    WidgetSpan(
-                      alignment: PlaceholderAlignment.middle,
-                      child: const Text('❤️', style: TextStyle(fontSize: 11))
-                          .animate(onPlay: (controller) => controller.repeat(reverse: true))
-                          .scale(begin: const Offset(1, 1), end: const Offset(1.25, 1.25), duration: 600.ms, curve: Curves.easeInOut),
-                    ),
-                    TextSpan(
-                      text: ' Likki',
-                      style: GoogleFonts.lexend(fontSize: 12, fontWeight: FontWeight.w600, color: const Color(0xFF1D63D2).withOpacity(0.95)),
-                    ),
-                  ],
+                  // "Vasu ❤️ Likki" next to the title, hidden for now. Remove the // to show it again.
+                  // if (_currentIndex == 0) ...[
+                  //   TextSpan(
+                  //     text: '   |   Vasu ',
+                  //     style: GoogleFonts.lexend(fontSize: 12, fontWeight: FontWeight.w600, color: const Color(0xFF1D63D2).withOpacity(0.95)),
+                  //   ),
+                  //   WidgetSpan(
+                  //     alignment: PlaceholderAlignment.middle,
+                  //     child: const Text('❤️', style: TextStyle(fontSize: 11))
+                  //         .animate(onPlay: (controller) => controller.repeat(reverse: true))
+                  //         .scale(begin: const Offset(1, 1), end: const Offset(1.25, 1.25), duration: 600.ms, curve: Curves.easeInOut),
+                  //   ),
+                  //   TextSpan(
+                  //     text: ' Likki',
+                  //     style: GoogleFonts.lexend(fontSize: 12, fontWeight: FontWeight.w600, color: const Color(0xFF1D63D2).withOpacity(0.95)),
+                  //   ),
+                  // ],
                 ],
               ),
             ),
@@ -2073,6 +2143,20 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
+              // Notes: saved reminders, and set a new one.
+              if (_currentIndex == 0)
+                IconButton(
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                  icon: Badge(
+                    isLabelVisible: pendingReminders(ref.watch(remindersProvider)).isNotEmpty,
+                    label: Text('${pendingReminders(ref.watch(remindersProvider)).length}'),
+                    backgroundColor: const Color(0xFFF59E0B),
+                    child: Icon(Icons.alarm, color: Theme.of(context).colorScheme.primary),
+                  ),
+                  onPressed: () => showRemindersSheet(context),
+                  tooltip: 'Reminders',
+                ),
               if (_currentIndex != 5 && _currentIndex != 6)
                 IconButton(
                   padding: EdgeInsets.zero,

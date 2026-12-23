@@ -1,3 +1,4 @@
+import '../../widgets/one_hand.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -167,7 +168,7 @@ class _DocsHomeScreenState extends State<DocsHomeScreen> with SingleTickerProvid
           },
         ),
       ),
-      floatingActionButton: HideOnScroll(child: _buildFAB(context)),
+      floatingActionButton: HideOnScroll(child: WithOneHandButton(child: _buildFAB(context))),
     );
   }
 

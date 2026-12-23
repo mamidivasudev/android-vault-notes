@@ -395,7 +395,6 @@ class _CategoryManagementDialogState extends State<_CategoryManagementDialog> {
 // --- Note Options ---
 
 void showNoteOptions(BuildContext context, WidgetRef ref, Note note) {
-  final hasReminder = ref.read(remindersProvider).any((r) => r.id == noteReminderId(note.id) && !r.isDismissed);
   showModalBottomSheet(
     context: context,
     isScrollControlled: true,
@@ -476,14 +475,6 @@ void showNoteOptions(BuildContext context, WidgetRef ref, Note note) {
                   Navigator.of(context).push(
                     MaterialPageRoute(builder: (context) => NoteEditor(note: note, openOcrOnStart: true)),
                   );
-                },
-              ),
-              ListTile(
-                leading: Icon(hasReminder ? Icons.notifications_active : Icons.notifications_none, color: const Color(0xFFF59E0B)),
-                title: Text(hasReminder ? 'Edit Reminder' : 'Set Reminder'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  setNoteReminder(context, ref, note);
                 },
               ),
               ListTile(

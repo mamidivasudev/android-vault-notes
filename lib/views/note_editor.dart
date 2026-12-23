@@ -303,14 +303,6 @@ class _NoteEditorState extends ConsumerState<NoteEditor> {
                   value: 'color',
                   child: ListTile(leading: Icon(Icons.palette_outlined), title: Text('Color'), contentPadding: EdgeInsets.zero),
                 ),
-                PopupMenuItem(
-                  value: 'reminder',
-                  child: ListTile(
-                    leading: Icon(hasReminder ? Icons.notifications_active : Icons.notifications_none),
-                    title: Text(hasReminder ? 'Edit reminder' : 'Set reminder'),
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                ),
                 const PopupMenuItem(
                   value: 'copy',
                   child: ListTile(leading: Icon(Icons.copy), title: Text('Copy'), contentPadding: EdgeInsets.zero),

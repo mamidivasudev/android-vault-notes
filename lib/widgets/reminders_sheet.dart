@@ -130,6 +130,7 @@ class _RemindersSheet extends ConsumerWidget {
                                 DateFormat(
                                       'd MMM yyyy · h:mm a',
                                     ).format(r.dateTime) +
+                                    (r.alarm ? '  ·  ⏰ Alarm' : '') +
                                     (on ? '' : '  ·  Off'),
                                 style: TextStyle(
                                   fontWeight: FontWeight.w700,
@@ -258,7 +259,8 @@ class _ReminderEditorState extends ConsumerState<_ReminderEditor> {
   late final TextEditingController _message;
   late DateTime _date;
   late TimeOfDay _time;
-  String? _error;
+  // Sound: false = notification tone (once), true = alarm tone (keeps ringing).
+  late bool _alarm;
 
   bool get _isNote => widget.existing?.id.startsWith('note_') ?? false;
 
@@ -266,9 +268,11 @@ class _ReminderEditorState extends ConsumerState<_ReminderEditor> {
   void initState() {
     super.initState();
     final e = widget.existing;
-    final when = e?.dateTime ?? DateTime.now();
+    // A new reminder starts 2 minutes from now, so Save works straight away.
+    final when = e?.dateTime ?? DateTime.now().add(const Duration(minutes: 2));
     _date = DateTime(when.year, when.month, when.day);
     _time = TimeOfDay.fromDateTime(when);
+    _alarm = e?.alarm ?? false;
     // Own reminders keep the message as the title; note reminders keep the note's title.
     _message = TextEditingController(
       text: e == null
@@ -304,59 +308,42 @@ class _ReminderEditorState extends ConsumerState<_ReminderEditor> {
   /// Time on a wheel: slide hours and minutes up or down.
   Future<void> _pickTime() async {
     var picked = _time;
-    final ok = await showModalBottomSheet<bool>(
+    // Opens in the middle of the screen, like the date window.
+    final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 8, 0),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Time',
-                      style: GoogleFonts.lexend(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () => Navigator.pop(ctx, true),
-                    child: const Text('Done'),
-                  ),
-                ],
-              ),
-            ),
-            SizedBox(
-              height: 220,
-              child: CupertinoTheme(
-                data: CupertinoThemeData(
-                  brightness: Theme.of(ctx).brightness,
-                  textTheme: CupertinoTextThemeData(
-                    dateTimePickerTextStyle: TextStyle(
-                      fontSize: 22,
-                      color: Theme.of(ctx).colorScheme.onSurface,
-                    ),
-                  ),
-                ),
-                child: CupertinoDatePicker(
-                  mode: CupertinoDatePickerMode.time,
-                  initialDateTime: DateTime(
-                    2000,
-                    1,
-                    1,
-                    _time.hour,
-                    _time.minute,
-                  ),
-                  onDateTimeChanged: (d) => picked = TimeOfDay.fromDateTime(d),
+      builder: (ctx) => AlertDialog(
+        title: const Text('Select time'),
+        contentPadding: const EdgeInsets.fromLTRB(12, 16, 12, 0),
+        content: SizedBox(
+          width: 280,
+          height: 220,
+          child: CupertinoTheme(
+            data: CupertinoThemeData(
+              brightness: Theme.of(ctx).brightness,
+              textTheme: CupertinoTextThemeData(
+                dateTimePickerTextStyle: TextStyle(
+                  fontSize: 22,
+                  color: Theme.of(ctx).colorScheme.onSurface,
                 ),
               ),
             ),
-          ],
+            child: CupertinoDatePicker(
+              mode: CupertinoDatePickerMode.time,
+              initialDateTime: DateTime(2000, 1, 1, _time.hour, _time.minute),
+              onDateTimeChanged: (d) => picked = TimeOfDay.fromDateTime(d),
+            ),
+          ),
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('OK'),
+          ),
+        ],
       ),
     );
     if (ok == true) setState(() => _time = picked);
@@ -364,16 +351,34 @@ class _ReminderEditorState extends ConsumerState<_ReminderEditor> {
 
   Future<void> _save() async {
     final text = _message.text.trim();
-    if (text.isEmpty) return setState(() => _error = 'Write a message');
-    if (!_when.isAfter(DateTime.now()))
-      return setState(() => _error = 'Pick a time in the future');
+    // Problems show as a red toast at the top, not under the message box.
+    String? problem;
+    if (text.isEmpty) {
+      problem = 'Write a message';
+    } else if (!_when.isAfter(DateTime.now())) {
+      problem = 'Pick a time in the future';
+    }
+    if (problem != null) {
+      showTopToast(
+        context,
+        problem,
+        icon: Icons.error_outline,
+        color: kToastRed,
+      );
+      return;
+    }
 
     final notifier = ref.read(remindersProvider.notifier);
     final title = text.split('\n').first.trim();
     final e = widget.existing;
     if (e == null) {
       await notifier.addReminder(
-        Reminder(title: title, description: text, dateTime: _when),
+        Reminder(
+          title: title,
+          description: text,
+          dateTime: _when,
+          alarm: _alarm,
+        ),
       );
     } else {
       await notifier.updateReminder(
@@ -382,6 +387,7 @@ class _ReminderEditorState extends ConsumerState<_ReminderEditor> {
           description: _isNote ? e.description : text,
           dateTime: _when,
           isDismissed: false,
+          alarm: _alarm,
         ),
       );
     }
@@ -396,7 +402,6 @@ class _ReminderEditorState extends ConsumerState<_ReminderEditor> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     Widget field(
       IconData icon,
       String label,
@@ -474,7 +479,26 @@ class _ReminderEditorState extends ConsumerState<_ReminderEditor> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 14),
+                  // Sound for this reminder.
+                  SegmentedButton<bool>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(
+                        value: false,
+                        icon: Icon(Icons.notifications_active_outlined),
+                        label: Text('Notification tone'),
+                      ),
+                      ButtonSegment(
+                        value: true,
+                        icon: Icon(Icons.alarm),
+                        label: Text('Alarm tone'),
+                      ),
+                    ],
+                    selected: {_alarm},
+                    onSelectionChanged: (v) => setState(() => _alarm = v.first),
+                  ),
+                  const SizedBox(height: 16),
                   TextField(
                     controller: _message,
                     autofocus: widget.existing == null,
@@ -482,7 +506,7 @@ class _ReminderEditorState extends ConsumerState<_ReminderEditor> {
                     maxLines: 8,
                     textCapitalization: TextCapitalization.sentences,
                     // Rebuild so the clear button shows or hides with the text.
-                    onChanged: (_) => setState(() => _error = null),
+                    onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(
                       labelText: _isNote ? 'Title' : 'Message',
                       border: const OutlineInputBorder(),
@@ -503,17 +527,6 @@ class _ReminderEditorState extends ConsumerState<_ReminderEditor> {
                       label: const Text('Clear'),
                     ),
                   ),
-                  if (_error != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text(
-                        _error!,
-                        style: TextStyle(
-                          color: scheme.error,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
                   const SizedBox(height: 8),
                   Row(
                     children: [

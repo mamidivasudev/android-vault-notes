@@ -1445,6 +1445,22 @@ class _MainScreenState extends ConsumerState<MainScreen> with TickerProviderStat
                   ),
                   onTap: () => _setOneHand(!ref.read(oneHandModeProvider)),
                 ),
+                // Voice button (mic above +) shown or hidden.
+                ListTile(
+                  dense: true,
+                  visualDensity: const VisualDensity(horizontal: 0, vertical: -4),
+                  leading: const Icon(Icons.mic_none, color: Color(0xFF10B981), size: 22),
+                  title: const Text('Voice button', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                  trailing: Transform.scale(
+                    scale: 0.75,
+                    child: Switch(
+                      value: ref.watch(voiceButtonProvider),
+                      activeThumbColor: const Color(0xFF2A5EAF),
+                      onChanged: (v) => ref.read(voiceButtonProvider.notifier).state = v,
+                    ),
+                  ),
+                  onTap: () => ref.read(voiceButtonProvider.notifier).state = !ref.read(voiceButtonProvider),
+                ),
                 ListTile(
                   dense: true,
                   visualDensity: const VisualDensity(horizontal: 0, vertical: -4),

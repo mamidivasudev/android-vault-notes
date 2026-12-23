@@ -679,9 +679,10 @@ class _MileageViewState extends ConsumerState<MileageView> {
           ),
         ],
       ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
+      // When the space is short (one-hand mode moved the screen down), the whole
+      // page scrolls instead of running out of room.
+      body: LayoutBuilder(builder: (context, box) {
+        final header = <Widget>[
           _buildServiceReminder(entries) ?? const SizedBox.shrink(),
           Padding(
               padding: const EdgeInsets.all(16),
@@ -770,8 +771,9 @@ class _MileageViewState extends ConsumerState<MileageView> {
                 ],
               ),
           ),
-          Expanded(
-              child: PageView(
+        ];
+        final pages =
+              PageView(
                 controller: _pageController,
                 onPageChanged: (index) {
                   setState(() {
@@ -804,10 +806,20 @@ class _MileageViewState extends ConsumerState<MileageView> {
                   ),
                   const MileageAnalyticsView(),
                 ],
-              ),
-            ),
-        ],
-      ),
+              );
+        if (box.maxHeight >= 560) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [...header, Expanded(child: pages)],
+          );
+        }
+        return SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [...header, SizedBox(height: box.maxHeight, child: pages)],
+          ),
+        );
+      }),
       floatingActionButton: _activeTab == 2
           ? const OneHandButton()
           : HideOnScroll(key: ValueKey(_activeTab), child: WithOneHandButton(child: FloatingActionButton.extended(

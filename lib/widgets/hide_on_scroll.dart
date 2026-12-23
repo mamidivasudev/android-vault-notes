@@ -1,18 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'one_hand.dart';
 
 /// Slides its child (the floating buttons) away while the list is scrolled
 /// down, so they don't cover rows, and brings it back on scrolling up.
 /// Needs a Scaffold above it, which is where the scroll events come from.
-class HideOnScroll extends StatefulWidget {
+/// While one-hand mode has the screen moved down, the buttons never hide, so
+/// the arrow to bring the screen back up can always be reached.
+class HideOnScroll extends ConsumerStatefulWidget {
   final Widget child;
   const HideOnScroll({super.key, required this.child});
 
   @override
-  State<HideOnScroll> createState() => _HideOnScrollState();
+  ConsumerState<HideOnScroll> createState() => _HideOnScrollState();
 }
 
-class _HideOnScrollState extends State<HideOnScroll> {
+class _HideOnScrollState extends ConsumerState<HideOnScroll> {
   ScrollNotificationObserverState? _observer;
   bool _hidden = false;
 
@@ -40,13 +45,14 @@ class _HideOnScrollState extends State<HideOnScroll> {
 
   @override
   Widget build(BuildContext context) {
+    final hidden = _hidden && !ref.watch(oneHandLoweredProvider);
     return IgnorePointer(
-      ignoring: _hidden,
+      ignoring: hidden,
       child: AnimatedSlide(
-        offset: _hidden ? const Offset(0, 2) : Offset.zero,
+        offset: hidden ? const Offset(0, 2) : Offset.zero,
         duration: const Duration(milliseconds: 200),
         child: AnimatedOpacity(
-          opacity: _hidden ? 0 : 1,
+          opacity: hidden ? 0 : 1,
           duration: const Duration(milliseconds: 200),
           child: widget.child,
         ),

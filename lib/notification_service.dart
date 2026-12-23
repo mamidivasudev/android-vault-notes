@@ -3,6 +3,7 @@ import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'dart:io';
+import 'dart:typed_data';
 import 'vault_service.dart';
 import 'models.dart';
 
@@ -313,6 +314,7 @@ class NotificationService {
         dateTime: r.dateTime,
         repeatType: r.repeatType,
         anchor: r.referenceDate,
+        alarm: r.alarm,
       );
 
   /// Schedules a reminder. For repeating reminders [anchor] is the original
@@ -325,25 +327,41 @@ class NotificationService {
     required DateTime dateTime,
     required String repeatType,
     DateTime? anchor,
+    bool alarm = false,
   }) async {
     await cancelReminderNotification(id);
 
     final now = DateTime.now();
     final type = repeatType.toLowerCase();
 
-    const details = NotificationDetails(
-      android: AndroidNotificationDetails(
-        'reminders_channel',
-        'Task Reminders',
-        channelDescription: 'General reminders for tasks and notes',
-        importance: Importance.max,
-        priority: Priority.high,
-        actions: <AndroidNotificationAction>[
-          AndroidNotificationAction('action_done', 'Done', showsUserInterface: true),
-          AndroidNotificationAction('action_snooze_1h', 'Snooze 1h', showsUserInterface: true),
-          AndroidNotificationAction('action_snooze_1d', 'Snooze 1d', showsUserInterface: true),
-        ],
-      ),
+    const actions = <AndroidNotificationAction>[
+      AndroidNotificationAction('action_done', 'Done', showsUserInterface: true),
+      AndroidNotificationAction('action_snooze_1h', 'Snooze 1h', showsUserInterface: true),
+      AndroidNotificationAction('action_snooze_1d', 'Snooze 1d', showsUserInterface: true),
+    ];
+    // Same notification either way; Alarm only changes the sound: the phone's
+    // alarm tone, at alarm volume, ringing until Done or Snooze is tapped.
+    final details = NotificationDetails(
+      android: alarm
+          ? AndroidNotificationDetails(
+              'reminders_alarm_channel',
+              'Alarm Reminders',
+              channelDescription: 'Reminders that ring with the alarm tone until you tap Done',
+              importance: Importance.max,
+              priority: Priority.high,
+              sound: const UriAndroidNotificationSound('content://settings/system/alarm_alert'),
+              audioAttributesUsage: AudioAttributesUsage.alarm,
+              additionalFlags: Int32List.fromList(<int>[4]), // FLAG_INSISTENT: keep ringing
+              actions: actions,
+            )
+          : const AndroidNotificationDetails(
+              'reminders_channel',
+              'Task Reminders',
+              channelDescription: 'General reminders for tasks and notes',
+              importance: Importance.max,
+              priority: Priority.high,
+              actions: actions,
+            ),
     );
 
     Future<void> schedule(int notifId, DateTime when, {DateTimeComponents? match}) async {

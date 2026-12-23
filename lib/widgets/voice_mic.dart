@@ -1,3 +1,6 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../providers.dart';
 import 'one_hand.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -252,10 +255,16 @@ class AddButtons extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           const OneHandButton(), // one-hand mode arrow, above the mic
-          if (onVoice != null) ...[
-            _button(38, 22, Icons.mic, 'Add by voice', const Color(0xFF10B981), onVoice!),
-            const SizedBox(height: 6),
-          ],
+          // The mic can be hidden from the side menu (Voice button).
+          if (onVoice != null)
+            Consumer(
+              builder: (context, ref, _) => ref.watch(voiceButtonProvider)
+                  ? Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: _button(38, 22, Icons.mic, 'Add by voice', const Color(0xFF10B981), onVoice!),
+                    )
+                  : const SizedBox.shrink(),
+            ),
           _button(38, 22, Icons.add, 'Add', const Color(0xFF1D63D2), onAdd),
         ],
       );

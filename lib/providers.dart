@@ -150,6 +150,16 @@ class OneHandModeNotifier extends _PersistedBoolNotifier {
 }
 final oneHandModeProvider = NotifierProvider<OneHandModeNotifier, bool>(OneHandModeNotifier.new);
 
+/// Shows the mic (add by voice) above the + buttons. On by default; turned
+/// off from the side menu.
+class VoiceButtonNotifier extends _PersistedBoolNotifier {
+  @override
+  String get prefsKey => 'show_voice_button';
+  @override
+  bool get defaultValue => true;
+}
+final voiceButtonProvider = NotifierProvider<VoiceButtonNotifier, bool>(VoiceButtonNotifier.new);
+
 /// Reminder id used for the reminder attached to a note.
 String noteReminderId(String noteId) => 'note_$noteId';
 enum ExpenseSortOrder { dateNewest, dateOldest, amountHighest, amountLowest, atoz, ztoa }

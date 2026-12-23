@@ -485,6 +485,9 @@ class Reminder {
   final DateTime createdAt;
   final String repeatType;
   final DateTime? referenceDate;
+  /// true: rings with the phone's alarm tone until Done or Snooze.
+  /// false: the normal notification sound, once.
+  final bool alarm;
 
   Reminder({
     String? id,
@@ -495,6 +498,7 @@ class Reminder {
     DateTime? createdAt,
     this.repeatType = 'none',
     this.referenceDate,
+    this.alarm = false,
   })  : id = id ?? const Uuid().v4(),
         createdAt = createdAt ?? DateTime.now();
 
@@ -507,6 +511,7 @@ class Reminder {
         'createdAt': createdAt.toIso8601String(),
         'repeatType': repeatType,
         'referenceDate': referenceDate?.toIso8601String(),
+        'alarm': alarm,
       };
 
   factory Reminder.fromJson(Map<String, dynamic> json) => Reminder(
@@ -518,6 +523,7 @@ class Reminder {
         createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? '') ?? DateTime.now(),
         repeatType: json['repeatType']?.toString() ?? 'none',
         referenceDate: json['referenceDate'] != null ? DateTime.tryParse(json['referenceDate'].toString()) : null,
+        alarm: json['alarm'] == true,
       );
 
   Reminder copyWith({
@@ -528,6 +534,7 @@ class Reminder {
     DateTime? createdAt,
     String? repeatType,
     Object? referenceDate = _sentinel,
+    bool? alarm,
   }) =>
       Reminder(
         id: id,
@@ -538,6 +545,7 @@ class Reminder {
         createdAt: createdAt ?? this.createdAt,
         repeatType: repeatType ?? this.repeatType,
         referenceDate: referenceDate == _sentinel ? this.referenceDate : referenceDate as DateTime?,
+        alarm: alarm ?? this.alarm,
       );
 }
 
